@@ -1,5 +1,7 @@
 # AGENTS.md
 
+Gateway `auth/setup-status` may expose `iam_registration_url` only for an enabled IAM password-login provider with a valid HTTPS issuer (loopback HTTP for development). Construct it from the public issuer/client ID only; never include client secrets. IAM remains the final registration gate; local `/auth/register` stays governed by `auth.local.allow_registration`.
+
 ## Project Overview
 
 For Central IAM model authorization, Gateway run context binds a server-owned

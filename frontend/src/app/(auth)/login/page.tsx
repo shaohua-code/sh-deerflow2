@@ -64,6 +64,10 @@ export default function LoginPage() {
     checked: setupStatusPhase === "ready",
     status: setupStatus,
   });
+  const iamRegistrationUrl =
+    setupStatusPhase === "ready" && !setupStatus?.needs_setup
+      ? setupStatus?.iam_registration_url
+      : null;
   const systemNeedsAdminSetup = setupStatus?.needs_setup === true;
   const showSetupStatusUnavailable =
     setupStatusPhase === "unavailable" ||
@@ -97,7 +101,7 @@ export default function LoginPage() {
         if (cancelled) return;
         setSetupStatus(data);
         setSetupStatusPhase("ready");
-        if (data.needs_setup) {
+        if (data.needs_setup || data.iam_registration_url) {
           setIsLogin(true);
         }
       })
@@ -309,9 +313,16 @@ export default function LoginPage() {
 
         {/* IAM 密码直登口径：SSO 跳转按钮不再展示；/api/v1/auth/oauth/{provider} 保留供集成使用。 */}
 
-        {/* 预留一行高度，避免 Gateway 返回注册策略后登录表单上下跳动。 */}
+        {/* 注册入口来自 Gateway 的当前环境配置；IAM 负责最终注册策略。 */}
         <div className="min-h-5 text-center text-sm">
-          {regularSignupAllowed && (
+          {iamRegistrationUrl ? (
+            <a
+              href={iamRegistrationUrl}
+              className="text-blue-500 hover:underline"
+            >
+              {t.login.noAccountSignUp}
+            </a>
+          ) : regularSignupAllowed && (
             <button
               type="button"
               onClick={() => {

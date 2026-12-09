@@ -1,5 +1,7 @@
 # DeerFlow Frontend
 
+IAM 密码直登登录页优先展示 Gateway 下发的 `iam_registration_url` 外链；用户在 IAM 完成邮箱注册后返回本页登录。无 IAM 注册地址时沿用原有本地注册入口规则。链接仅含公开 client ID，前端不配置或储存 client secret。
+
 **2026-10-14 Central IAM B04 update:** This pass changed backend notification timeout handling and backend test prerequisites only; no frontend source or API contract changed. Backend lifecycle/extension-manager/API-pin focused regressions passed **126** with **40** uv-dependent skips. The latest second 104-file slice had **2,368 passed, 2 failed, 86 skipped** before the timeout fix; frontend typecheck, lint, build, and browser acceptance were not run. IAM database migration remains pending per the user-reported UI message.
 
 **2026-10-14 Central IAM B04 follow-up:** Only backend test harnesses changed in this pass; no frontend source or API contract changed. Backend shell/tool-gate tests passed **44** and skipped **13** for missing GNU make/`uv`. No frontend typecheck, lint, build, or browser acceptance was run; see the [project handoff](../docs/改造进度与后续计划.md).

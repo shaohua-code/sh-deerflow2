@@ -1,5 +1,7 @@
 # Flow Desk 部署方案
 
+**IAM 注册与临时 HTTPS IP 入口：** Gateway 的 IAM provider issuer/client ID 生成 `setup-status.iam_registration_url`；生产 `auth.local.allow_registration: false`。宿主配置 `nginx/flowdesk-public-ip-8080.conf` 将 `:8080` 切为 TLS，复用 IAM IP 证书，并保留原始 Host 端口与 `X-Forwarded-Proto=https` 供同源校验。入口为 `https://175.178.62.55:8080/login`；自签证书需客户端显式信任。修改宿主配置时先备份，`nginx -t` 后 reload，失败恢复备份。公网真实密码验证只能在受信任的 HTTPS 连接上进行。
+
 ## 腾讯云自动部署
 
 仓库的 [Deploy Flow Desk to Tencent Cloud](../../.github/workflows/flowdesk-tencent-deploy.yml) 在 `main` 推送或手动触发时运行。它等待同一 commit 的 Lint、前后端单测和已触发的 Backend Blocking IO、Replay E2E、Skill Quality Review 成功，再检查产品扩展快照与发布脚本，构建带 commit 标签的 Gateway/Frontend 镜像并推送到 GHCR。完整 `E2E Tests` 是独立的浏览器回归报告，当前不作为发布门禁；失败仍需单独修复。发布请求只包含 commit、两个镜像 digest、公开 Skill 和 Nginx 配置；服务器的 `.env`、`config.yaml`、`extensions_config.json`、数据库和运行目录不由 GitHub 仓库覆盖。

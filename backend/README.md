@@ -1,5 +1,7 @@
 # DeerFlow Backend
 
+IAM 直登场景下，匿名 `GET /api/v1/auth/setup-status` 额外返回 `iam_registration_url`。地址仅由启用密码直登的 IAM provider 的 HTTPS issuer（开发可用 loopback HTTP）和公开 client ID 构成，不包含密钥；IAM 注册页独立复核是否真正开放。`auth.local.allow_registration` 仍决定 DeerFlow 本地 `/register` 的服务端开关。
+
 **2026-10-14 Central IAM B04 update:** The second ordered 104-file offline slice reported **2,368 passed, 2 failed, 86 skipped, 4 warnings** before the last notification fix. The notification-budget race now uses `asyncio.timeout().expired()` and closes the shared deadline; lifecycle, extension-manager and API-pin targeted tests passed **126**, with **40** explicit uv-dependent skips. Ruff check/format passed. The installed `deerflow-extension-api` metadata remains **0.2.16** while the source/lock is **0.2.18**, and the post-fix full slice was not rerun. User-reported IAM UI shows database migration pending; no migration or quota change was performed.
 
 **2026-10-14 Central IAM B04 follow-up:** `test_dev_entrypoint.py` now runs the extracted sync block from a temporary POSIX file under Git Bash, avoiding Windows `sh -c` argument rewriting. GNU make/`uv`-dependent contract tests skip explicitly when the tools are absent. Three focused modules: **44 passed, 13 skipped**; Ruff and `git diff --check` passed. The second 104-file slice and full suite were not rerun; production runtime and IAM database were not changed.

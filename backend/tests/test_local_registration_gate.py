@@ -153,6 +153,34 @@ def test_setup_status_reports_registration_state(client, allowed):
     assert resp.json()["registration_enabled"] is allowed
 
 
+def test_setup_status_exposes_iam_registration_without_secret(client, monkeypatch):
+    from deerflow.config.app_config import get_app_config
+
+    app_client = client(allow_registration=False)
+    configured = get_app_config().model_copy(deep=True)
+    configured.auth.oidc.enabled = True
+    provider = configured.auth.oidc.providers.get("iam")
+    if provider is None:
+        from deerflow.config.auth_config import OIDCProviderConfig
+
+        provider = OIDCProviderConfig(
+            display_name="IAM", issuer="https://iam.example.test", client_id="deerflow",
+            client_secret="never-public", password_grant_login=True,
+        )
+        configured.auth.oidc.providers["iam"] = provider
+    else:
+        provider.issuer = "https://iam.example.test"
+        provider.client_id = "deerflow"
+        provider.client_secret = "never-public"
+        provider.password_grant_login = True
+    monkeypatch.setattr("deerflow.config.app_config.get_app_config", lambda: configured)
+
+    response = app_client.get("/api/v1/auth/setup-status")
+    assert response.status_code == 200
+    assert response.json()["iam_registration_url"] == "https://iam.example.test/register?client_id=deerflow"
+    assert "never-public" not in response.text
+
+
 def test_initialize_is_not_gated_by_the_registration_flag(client):
     """Closing self-registration must never block first-boot admin creation.
 

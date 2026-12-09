@@ -1,5 +1,7 @@
 # 🦌 DeerFlow - 2.0
 
+**IAM 注册接入（REG-20261208-01）：** Flow Desk 使用 IAM 密码直登时，登录页注册链接来自 Gateway `/api/v1/auth/setup-status`，由当前环境的 IAM issuer 与公开 client ID 生成，跳转至 IAM `/register?client_id=...`。Gateway 不下发 client secret；IAM 判定注册策略、邮箱验证和默认角色。DeerFlow 本地注册保持关闭。生产临时 IP 入口使用 HTTPS `:8080` 与自签证书；发布和验收状态见 IAM 仓库 CHANGELOG 与[部署说明](product/deploy/README.md)。
+
 For the current Flow Desk implementation, verification gaps, and ordered next steps, read [改造进度与后续计划 (progress and model handoff)](docs/改造进度与后续计划.md). Update it after each related work turn; older implementation logs retain their original verification scope.
 
 Flow Desk 腾讯云实例的自动部署流程和门禁见 [产品部署说明](product/deploy/README.md#腾讯云自动部署)。

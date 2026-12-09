@@ -4,6 +4,7 @@ import { parseAuthError } from "./types";
 export type SetupStatusResponse = {
   needs_setup?: boolean;
   registration_enabled?: boolean;
+  iam_registration_url?: string | null;
 };
 
 export type SetupStatusCheck = {

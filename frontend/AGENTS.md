@@ -1,5 +1,7 @@
 # AGENTS.md
 
+IAM password-login deployments use Gateway `setup-status.iam_registration_url` for the login page sign-up link. This is a public URL derived from the configured issuer and client ID; IAM owns email registration. Preserve local registration only for deployments without this IAM link, with its existing Gateway flag.
+
 This file provides guidance to AI coding agents (Claude Code, Codex, and others) when working with the DeerFlow frontend. It is the source of truth; the sibling `CLAUDE.md` imports it via `@AGENTS.md`.
 
 ## Project Overview

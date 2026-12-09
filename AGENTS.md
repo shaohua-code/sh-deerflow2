@@ -1,5 +1,7 @@
 # AGENTS.md
 
+IAM 直登的注册入口由 Gateway `setup-status.iam_registration_url` 提供。它只从已配置的 IAM issuer/client ID 派生公开 URL；登录页跳到 IAM 邮箱注册后返回 DeerFlow 登录，不启用 DeerFlow 本地注册。生产 IP 临时入口使用宿主 Nginx 的 HTTPS `:8080` 与 IAM 现有自签 IP 证书；修改时核对 Origin/Host 端口、TLS 和回滚配置。
+
 This file provides guidance to AI coding agents (Claude Code, Codex, and others) when working with code in this repository. It is the source of truth; the sibling `CLAUDE.md` imports it via `@AGENTS.md`.
 
 It is the **monorepo orientation layer**: it maps the whole repo and points to the
