@@ -3,7 +3,14 @@ import { fetch } from "@/core/api/fetcher";
 import { getBackendBaseURL } from "@/core/config";
 export { fetchAgentsApiEnabled } from "@/core/features/api";
 
-import type { Agent, CreateAgentRequest, UpdateAgentRequest } from "./types";
+import type {
+  Agent,
+  AgentApplicationToken,
+  AgentApplicationTokens,
+  AgentCapabilityCatalog,
+  CreateAgentRequest,
+  UpdateAgentRequest,
+} from "./types";
 
 const BACKEND_UNAVAILABLE_STATUSES = new Set([502, 503, 504]);
 
@@ -52,14 +59,81 @@ export async function getAgent(
   name: string,
   options: { signal?: AbortSignal } = {},
 ): Promise<Agent> {
-  const res = await fetch(`${getBackendBaseURL()}/api/agents/${name}`, {
-    signal: options.signal,
-  });
+  const res = await fetch(
+    `${getBackendBaseURL()}/api/agents/${encodeURIComponent(name)}`,
+    {
+      signal: options.signal,
+    },
+  );
   if (!res.ok) {
     // 保留 HTTP 状态供页面区分 404 与暂时性故障；响应正文只用于诊断。
     throw await createGatewayApiError(res, `Failed to load agent '${name}'`);
   }
   return res.json() as Promise<Agent>;
+}
+
+export async function getAgentCapabilityCatalog(
+  signal: AbortSignal,
+): Promise<AgentCapabilityCatalog> {
+  const response = await fetch(
+    `${getBackendBaseURL()}/api/agents/capabilities/catalog`,
+    { signal },
+  );
+  if (!response.ok)
+    throw await createGatewayApiError(
+      response,
+      "Could not load agent capabilities",
+    );
+  return response.json() as Promise<AgentCapabilityCatalog>;
+}
+
+function agentApplicationTokensUrl(name: string) {
+  return `${getBackendBaseURL()}/api/agents/${encodeURIComponent(name)}/application-tokens`;
+}
+
+export async function listAgentApplicationTokens(
+  name: string,
+  signal: AbortSignal,
+): Promise<AgentApplicationTokens> {
+  const response = await fetch(agentApplicationTokensUrl(name), {
+    signal,
+    cache: "no-store",
+  });
+  if (!response.ok)
+    throw await createGatewayApiError(
+      response,
+      "Could not load application tokens",
+    );
+  return response.json() as Promise<AgentApplicationTokens>;
+}
+
+export async function createAgentApplicationToken(
+  name: string,
+  label: string,
+): Promise<AgentApplicationToken & { token: string }> {
+  const response = await fetch(agentApplicationTokensUrl(name), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: label, expires_in_days: 90 }),
+  });
+  if (!response.ok)
+    throw await createGatewayApiError(
+      response,
+      "Could not create application token",
+    );
+  return response.json() as Promise<AgentApplicationToken & { token: string }>;
+}
+
+export async function revokeAgentApplicationToken(id: string): Promise<void> {
+  const response = await fetch(
+    `${getBackendBaseURL()}/api/v1/auth/pats/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+  if (!response.ok)
+    throw await createGatewayApiError(
+      response,
+      "Could not revoke application token",
+    );
 }
 
 export async function createAgent(request: CreateAgentRequest): Promise<Agent> {
@@ -69,11 +143,14 @@ export async function createAgent(request: CreateAgentRequest): Promise<Agent> {
     body: JSON.stringify(request),
   });
   if (!res.ok) {
-    const err = (await res.json().catch(() => ({}))) as { detail?: string };
-    if (isAgentsApiDisabledDetail(err.detail)) {
-      throw new AgentsApiDisabledError(err.detail!);
+    const error = await createGatewayApiError(
+      res,
+      `Failed to create agent: ${res.statusText}`,
+    );
+    if (isAgentsApiDisabledDetail(error.message)) {
+      throw new AgentsApiDisabledError(error.message);
     }
-    throw new Error(err.detail ?? `Failed to create agent: ${res.statusText}`);
+    throw error;
   }
   return res.json() as Promise<Agent>;
 }
@@ -88,8 +165,10 @@ export async function updateAgent(
     body: JSON.stringify(request),
   });
   if (!res.ok) {
-    const err = (await res.json().catch(() => ({}))) as { detail?: string };
-    throw new Error(err.detail ?? `Failed to update agent: ${res.statusText}`);
+    throw await createGatewayApiError(
+      res,
+      `Failed to update agent: ${res.statusText}`,
+    );
   }
   return res.json() as Promise<Agent>;
 }

@@ -37,7 +37,10 @@ def test_bootstrap_preserves_owner_display_name(tmp_path, monkeypatch, backend, 
         soul="new soul",
         description="rebootstrapped",
         skills=["test-skill"],
-        runtime=SimpleNamespace(context={"agent_name": "reviewer"}, tool_call_id="test"),
+        runtime=SimpleNamespace(
+            context={"agent_name": "reviewer", "is_bootstrap": True, "bootstrap_display_name": "未保存的新名称"},
+            tool_call_id="test",
+        ),
     )
     assert result.update["created_agent_name"] == "reviewer"
     config = store.get("reviewer", user_id=owner)
@@ -46,6 +49,22 @@ def test_bootstrap_preserves_owner_display_name(tmp_path, monkeypatch, backend, 
     assert config.skills == ["test-skill"]
     assert store.get_soul("reviewer", user_id=owner) == "new soul"
     assert store.get("reviewer", user_id="other").display_name == "Other owner"
+
+
+def test_bootstrap_rejects_unsafe_new_label_before_persisting(tmp_path, monkeypatch):
+    monkeypatch.setenv("DEER_FLOW_HOME", str(tmp_path))
+    store = FileAgentStore()
+    monkeypatch.setattr("deerflow.tools.builtins.setup_agent_tool.get_agent_store", lambda: store)
+    result = setup_agent.func(
+        soul="new soul",
+        description="new agent",
+        runtime=SimpleNamespace(
+            context={"agent_name": "reviewer", "is_bootstrap": True, "bootstrap_display_name": "审查\u202e助手"},
+            tool_call_id="test",
+        ),
+    )
+    assert result.update["messages"][0].status == "error"
+    assert store.list() == []
 
 
 @pytest.mark.parametrize("model", [AgentConfig, AgentCreateRequest, AgentUpdateRequest])

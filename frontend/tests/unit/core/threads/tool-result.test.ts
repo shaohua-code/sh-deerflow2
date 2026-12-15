@@ -3,6 +3,20 @@ import { expect, test } from "@rstest/core";
 
 import { hasToolResult } from "@/core/threads/hooks";
 
+test("does not report a failed setup tool call as a successful save", () => {
+  const messages: Message[] = [
+    {
+      id: "conflict",
+      type: "tool",
+      name: "setup_agent",
+      status: "error",
+      tool_call_id: "setup-1",
+      content: "ID already exists",
+    },
+  ];
+  expect(hasToolResult(messages, "setup_agent")).toBe(false);
+});
+
 test("recognizes a completed tool from its ToolMessage", () => {
   const messages = [
     {

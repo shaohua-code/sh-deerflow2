@@ -961,9 +961,9 @@ def get_skills_prompt_section(
     return _get_cached_skills_prompt_section(skill_signature, disabled_skill_signature, available_key, container_base_path, skill_evolution_section)
 
 
-def get_agent_soul(agent_name: str | None, *, user_id: str | None = None) -> str:
+def get_agent_soul(agent_name: str | None, *, user_id: str | None = None, soul_override: str | None = None) -> str:
     # Append SOUL.md (agent personality) if present
-    soul = load_agent_soul(agent_name, user_id=user_id)
+    soul = load_agent_soul(agent_name, user_id=user_id) if soul_override is None else soul_override
     if soul:
         # SOUL.md is agent-editable (setup_agent / update_agent persist it) and is
         # rendered into the <soul> block of the lead-agent system prompt. Escape it
@@ -1092,6 +1092,8 @@ def apply_prompt_template(
     allowed_subagents: list[str] | None = None,
     subagent_execution_capacity: int | None = None,
     memory_enabled: bool = True,
+    soul_override: str | None = None,
+    allow_self_update: bool = True,
 ) -> str:
     # Include subagent section only if enabled (from runtime parameter)
     n = (
@@ -1184,8 +1186,8 @@ def apply_prompt_template(
         # 自有产品补丁（台账 P032）：默认智能体对外身份使用产品名 Flow Desk，
         # 不再回退到上游硬编码的 "DeerFlow 2.0"；升级时保留本行。
         agent_name=agent_name or "Flow Desk",
-        soul=get_agent_soul(agent_name, user_id=user_id),
-        self_update_section=_build_self_update_section(agent_name),
+        soul=get_agent_soul(agent_name, user_id=user_id, soul_override=soul_override),
+        self_update_section=_build_self_update_section(agent_name) if allow_self_update else "",
         skills_section=skills_section,
         deferred_tools_section=deferred_tools_section,
         mcp_routing_hints_section=mcp_routing_hints_section,

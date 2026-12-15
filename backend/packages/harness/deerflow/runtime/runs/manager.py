@@ -216,6 +216,8 @@ class RunRecord:
     token_usage_by_model: dict[str, dict[str, int]] = field(default_factory=dict)
     message_count: int = 0
     last_ai_message: str | None = None
+    application_output: str | None = field(default=None, repr=False)
+    application_input_required: bool = False
     first_human_message: str | None = None
     finalizing: bool = False
     owner_worker_id: str | None = None

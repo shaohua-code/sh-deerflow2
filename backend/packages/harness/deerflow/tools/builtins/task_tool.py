@@ -881,6 +881,7 @@ async def task_tool(
 
     # Inherit parent agent's tool_groups so subagents respect the same restrictions
     parent_tool_groups = metadata.get("tool_groups")
+    parent_mcp_servers = metadata.get("mcp_servers")
     resolved_app_config = runtime_app_config
     if config.model == "inherit" and parent_model is None and resolved_app_config is None:
         resolved_app_config = get_app_config()
@@ -894,6 +895,7 @@ async def task_tool(
     available_tools_kwargs = {
         "model_name": effective_model,
         "groups": parent_tool_groups,
+        **({"mcp_servers": parent_mcp_servers} if parent_mcp_servers is not None else {}),
         "subagent_enabled": False,
         "include_upload_tool": upload_state_available,
     }

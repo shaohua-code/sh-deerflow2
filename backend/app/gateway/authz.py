@@ -368,6 +368,15 @@ def _get_route_authorization_config() -> AuthorizationConfig:
         return AuthorizationConfig()
 
 
+def supports_agent_application_tokens() -> bool:
+    """Central IAM requires an application identity flow distinct from a PAT."""
+    config = _get_route_authorization_config()
+    if not config.enabled:
+        return True
+    provider = _get_cached_route_provider(config)
+    return provider is not None and getattr(provider, "requires_iam_identity", False) is not True and getattr(provider, "name", None) != "central-iam"
+
+
 # --- Provider cache (W1/F1) ---
 # Keyed by config object identity (id) so the expensive model_dump() signature
 # is only recomputed when get_app_config() returns a new object (hot-reload).

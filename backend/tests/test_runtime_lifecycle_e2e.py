@@ -572,6 +572,7 @@ def test_stream_run_executes_real_lead_agent_setup_agent_business_path(isolated_
     from starlette.testclient import TestClient
 
     agent_name = "runtime-business-agent"
+    display_name = "代码审查助手"
 
     with (
         patch(
@@ -589,12 +590,13 @@ def test_stream_run_executes_real_lead_agent_setup_agent_business_path(isolated_
                 "messages": [
                     {
                         "role": "user",
-                        "content": f"Create a custom agent named {agent_name}.",
+                        "content": f"请创建智能体「{display_name}」。",
                     }
                 ]
             },
             context={
                 "agent_name": agent_name,
+                "bootstrap_display_name": display_name,
                 "is_bootstrap": True,
                 "thinking_enabled": False,
                 "is_plan_mode": False,
@@ -625,6 +627,9 @@ def test_stream_run_executes_real_lead_agent_setup_agent_business_path(isolated_
         assert expected_soul.exists(), f"setup_agent did not write SOUL.md. tmp tree: {sorted(str(p.relative_to(isolated_deer_flow_home)) for p in isolated_deer_flow_home.rglob('SOUL.md'))}"
         assert f"Agent name: {agent_name}" in expected_soul.read_text(encoding="utf-8")
         assert not (isolated_deer_flow_home / "users" / "default" / "agents" / agent_name).exists()
+        agent = client.get(f"/api/agents/{agent_name}")
+        assert agent.status_code == 200, agent.text
+        assert agent.json()["display_name"] == display_name
 
 
 def test_cancel_interrupt_stops_running_background_run(isolated_app):

@@ -205,6 +205,7 @@ async def batch_task(
         "subagent_config": asdict(config),
         "parent_model": metadata.get("model_name"),
         "tool_groups": metadata.get("tool_groups"),
+        "mcp_servers": metadata.get("mcp_servers"),
         "user_role": context.get("user_role"),
         "oauth_provider": context.get("oauth_provider"),
         "oauth_id": context.get("oauth_id"),

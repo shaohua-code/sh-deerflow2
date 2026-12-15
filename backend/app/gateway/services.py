@@ -17,6 +17,7 @@ import time
 from collections.abc import AsyncIterator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import replace
+from functools import partial
 from types import SimpleNamespace
 from typing import Any
 
@@ -47,6 +48,7 @@ from deerflow.agents.middlewares.tool_transform_meta import TOOL_TRANSFORMS_KEY
 from deerflow.agents.middlewares.view_image_middleware import _IMAGE_CONTEXT_MESSAGE_MARKER_KEY
 from deerflow.config.app_config import get_app_config
 from deerflow.config.database_config import resolve_checkpoint_graph_cache_max
+from deerflow.persistence.agents.base import AgentDefinition
 from deerflow.projects.context import PROJECT_CONTEXT_MESSAGE_MARKER, resolve_project_context
 from deerflow.runtime import (
     END_SENTINEL,
@@ -654,6 +656,10 @@ def merge_run_context_overrides(config: dict[str, Any], context: Mapping[str, An
             if isinstance(configurable, dict):
                 configurable.setdefault(key, context[key])
             if isinstance(runtime_context, dict):
+                runtime_context.setdefault(key, context[key])
+    if context.get("is_bootstrap") is True and isinstance(runtime_context, dict):
+        for key in ("bootstrap_display_name", "bootstrap_create_only"):
+            if key in context:
                 runtime_context.setdefault(key, context[key])
     # Context-only keys (secrets / runtime flags) land in ``config['context']``
     # only — never ``configurable`` (which is persisted in checkpoints) — and only
@@ -1493,6 +1499,7 @@ async def start_run(
     idempotency_key: str | None = None,
     require_existing_thread: bool = False,
     owner_user_id_override: str | None = None,
+    application_agent: AgentDefinition | None = None,
 ) -> RunRecord:
     """Create a RunRecord and launch the background agent task.
 
@@ -1595,6 +1602,10 @@ async def start_run(
     owner_context_token = set_current_user(SimpleNamespace(id=owner_user_id)) if owner_user_id else None
     try:
         agent_factory = resolve_agent_factory(body.assistant_id)
+        if application_agent is not None:
+            # The token was matched to this exact instance at admission. Keep
+            # the worker on that snapshot if the name is later reused.
+            agent_factory = partial(agent_factory, application_agent=application_agent)
         is_internal_caller = getattr(getattr(request, "state", None), "auth_source", None) == AUTH_SOURCE_INTERNAL
         command = getattr(body, "command", None)
         if command and command.get("resume") is not None:
@@ -1754,6 +1765,7 @@ async def start_run(
                 stream_subgraphs=body.stream_subgraphs,
                 interrupt_before=body.interrupt_before,
                 interrupt_after=body.interrupt_after,
+                **({"capture_application_output": True} if application_agent is not None else {}),
             )
 
         try:

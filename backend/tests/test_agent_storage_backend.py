@@ -229,8 +229,12 @@ def test_file_create_race_maps_file_exists_to_agent_exists(tmp_path, monkeypatch
 
     monkeypatch.setattr(paths_module, "_paths", None)
 
+    mkdir = pathlib.Path.mkdir
+
     def _racing_mkdir(self, *args, **kwargs):
-        raise FileExistsError(str(self))
+        if self.name == "racy":
+            raise FileExistsError(str(self))
+        return mkdir(self, *args, **kwargs)
 
     monkeypatch.setattr(pathlib.Path, "mkdir", _racing_mkdir)
 

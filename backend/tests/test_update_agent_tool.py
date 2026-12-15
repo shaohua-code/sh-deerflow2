@@ -515,34 +515,29 @@ def test_update_agent_only_writes_under_current_user(tmp_path, patched_paths):
 
 
 def test_update_agent_round_trips_known_fields(tmp_path, patched_paths):
-    """update_agent reads through load_agent_config so all fields the loader
-    knows about (name, description, model, tool_groups, skills) round-trip
-    on a partial update.
-
-    Note: ``load_agent_config`` strips unknown fields before constructing
-    AgentConfig, so legacy/extra YAML keys are NOT preserved across
-    updates — by design.
-    """
-    _seed_agent(tmp_path, description="legacy")
+    """A partial update preserves the other fields in the stored definition."""
+    directory = _seed_agent(tmp_path, description="legacy")
 
     fake_cfg = AgentConfig(
         name="test-agent",
         description="legacy",
         skills=["s1"],
         tool_groups=["g1"],
+        mcp_servers=["documents"],
         model="m1",
         allowed_subagents=["planner"],
     )
     fake_app_config = MagicMock()
     fake_app_config.get_model_config.return_value = object()
-    with patch("deerflow.tools.builtins.update_agent_tool.load_agent_config", return_value=fake_cfg):
-        with patch("deerflow.tools.builtins.update_agent_tool.get_app_config", return_value=fake_app_config):
-            update_agent.func(runtime=_runtime(), description="bumped")
+    (directory / "config.yaml").write_text(yaml.safe_dump(fake_cfg.model_dump(exclude_unset=True)), encoding="utf-8")
+    with patch("deerflow.tools.builtins.update_agent_tool.get_app_config", return_value=fake_app_config):
+        update_agent.func(runtime=_runtime(), description="bumped")
 
     cfg = yaml.safe_load((_user_agent_dir(tmp_path) / "config.yaml").read_text())
     assert cfg["description"] == "bumped"
     assert cfg["skills"] == ["s1"]
     assert cfg["tool_groups"] == ["g1"]
+    assert cfg["mcp_servers"] == ["documents"]
     assert cfg["model"] == "m1"
     assert cfg["allowed_subagents"] == ["planner"]
 
@@ -594,13 +589,11 @@ def test_update_agent_proceeds_on_non_webhook_channel(tmp_path, patched_paths, s
     """
     seeded = _seed_agent(tmp_path, description="seeded")
 
-    fake_cfg = AgentConfig(name="test-agent", description="seeded")
     runtime = SimpleNamespace(
         context={"agent_name": "test-agent", "channel_name": "telegram"},
         tool_call_id="call_tg",
     )
-    with patch("deerflow.tools.builtins.update_agent_tool.load_agent_config", return_value=fake_cfg):
-        update_agent.func(runtime=runtime, description="bumped")
+    update_agent.func(runtime=runtime, description="bumped")
 
     cfg = yaml.safe_load((seeded / "config.yaml").read_text())
     assert cfg["description"] == "bumped"

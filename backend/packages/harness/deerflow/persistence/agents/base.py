@@ -26,8 +26,11 @@ bucket semantics, distinct from the AUTO/None sentinel used by the async
 from __future__ import annotations
 
 import abc
+import hashlib
+import json
 import logging
 from collections.abc import Hashable
+from dataclasses import dataclass
 from typing import Any, Literal
 
 from pydantic import ValidationError
@@ -75,7 +78,49 @@ class AgentExistsError(Exception):
     """Raised by :meth:`AgentStore.create` when ``(user_id, name)`` already exists."""
 
 
+class AgentRevisionConflict(Exception):
+    """The definition changed after the caller read it."""
+
+
+AGENT_CREATE_FINGERPRINT = "_create_fingerprint"
+FILE_AGENT_GENERATION = "_generation"
+
+
+@dataclass(frozen=True)
+class AgentDefinition:
+    config: AgentConfig
+    soul: str | None
+    revision: str
+    create_fingerprint: str | None
+    identity: str | None = None
+
+
+def agent_definition(name: str, document: dict, soul: str | None, *, identity: str | None = None) -> AgentDefinition:
+    payload = json.dumps([name, identity, document, soul or ""], ensure_ascii=False, default=str)
+    return AgentDefinition(
+        parse_agent_config(document, name),
+        soul,
+        hashlib.sha256(payload.encode()).hexdigest(),
+        document.get(AGENT_CREATE_FINGERPRINT),
+        identity,
+    )
+
+
 class AgentStore(abc.ABC):
+    def list_definitions(self, *, user_id: str | None = None) -> list[AgentDefinition]:
+        definitions = []
+        for agent in self.list(user_id=user_id):
+            try:
+                definitions.append(self.read_definition(agent.name, user_id=user_id))
+            except FileNotFoundError:
+                # An agent deleted after listing is no longer a gallery entry.
+                continue
+        return definitions
+
+    @abc.abstractmethod
+    def read_definition(self, name: str, *, user_id: str | None = None) -> AgentDefinition:
+        """Return one coherent snapshot of the configuration and instructions."""
+
     @abc.abstractmethod
     def get(self, name: str, *, user_id: str | None = None) -> AgentConfig:
         """Return the agent's config.
@@ -137,7 +182,7 @@ class AgentStore(abc.ABC):
         """
 
     @abc.abstractmethod
-    def update(self, name: str, config: dict | None, soul: str | None, *, user_id: str | None = None) -> None:
+    def update(self, name: str, config: dict | None, soul: str | None, *, user_id: str | None = None, expected_revision: str | None = None) -> None:
         """Write an agent's config and/or soul (upsert).
 
         ``config`` / ``soul`` are each independently optional: ``None`` means

@@ -9,6 +9,7 @@ import {
   deleteAgent,
   fetchAgentsApiEnabled,
   getAgent,
+  getAgentCapabilityCatalog,
   listAgents,
   updateAgent,
 } from "./api";
@@ -189,6 +190,16 @@ export function useUpdateAgent() {
         queryKey: agentsQueryKey(mutationContext?.userId),
       });
     },
+  });
+}
+
+export function useAgentCapabilityCatalog(enabled: boolean) {
+  const { user } = useAuth();
+  return useQuery({
+    queryKey: ["agent-capability-catalog", user?.id ?? null],
+    queryFn: ({ signal }) => getAgentCapabilityCatalog(signal),
+    enabled,
+    retry: false,
   });
 }
 

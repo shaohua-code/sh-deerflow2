@@ -2,10 +2,12 @@
 
 import {
   BotIcon,
+  FileTextIcon,
   MessageSquareIcon,
   Settings2Icon,
   Trash2Icon,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ComponentProps, type ReactElement, useState } from "react";
 import { toast } from "sonner";
@@ -35,7 +37,9 @@ import {
 } from "@/components/ui/tooltip";
 import { useDeleteAgent } from "@/core/agents";
 import type { Agent } from "@/core/agents";
+import { agentDetailPath } from "@/core/agents/routes";
 import { useI18n } from "@/core/i18n/hooks";
+import { pathOfThread } from "@/core/threads/utils";
 import { cn } from "@/lib/utils";
 
 import { AgentSettingsDialog } from "./agent-settings-dialog";
@@ -130,7 +134,7 @@ export function AgentCard({
   const deleteLabel = t.agents.deleteFor(displayName);
 
   function handleChat() {
-    router.push(`/workspace/agents/${agent.name}/chats/new`);
+    router.push(pathOfThread("new", { agent_name: agent.name }));
   }
 
   // 确认框显示用户熟悉的展示名；删除请求仍使用稳定标识 agent.name。
@@ -161,7 +165,12 @@ export function AgentCard({
               <div className="min-w-0">
                 <TruncatedTooltip text={displayName}>
                   <CardTitle className="truncate text-base">
-                    {displayName}
+                    <Link
+                      href={agentDetailPath(agent.name)}
+                      className="block truncate hover:underline"
+                    >
+                      {displayName}
+                    </Link>
                   </CardTitle>
                 </TruncatedTooltip>
                 {agent.model && (
@@ -208,11 +217,19 @@ export function AgentCard({
         )}
 
         <CardFooter className="mt-auto flex items-center justify-between gap-2 pt-3">
-          {/* IAM 未授权「新建会话」时不渲染对话入口，操作按钮靠 ml-auto 保持靠右。 */}
+          <Button asChild size="sm" className="flex-1">
+            <Link
+              href={agentDetailPath(agent.name)}
+              aria-label={t.agents.detailsFor(displayName)}
+            >
+              <FileTextIcon />
+              {t.agents.details}
+            </Link>
+          </Button>
           {canChat && (
             <Button
               size="sm"
-              className="flex-1"
+              variant="outline"
               aria-label={chatLabel}
               title={chatLabel}
               onClick={handleChat}

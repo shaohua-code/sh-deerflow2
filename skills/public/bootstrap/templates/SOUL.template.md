@@ -39,5 +39,5 @@ _(Mistakes and insights recorded here to avoid repeating them.)_
 3. **Identity is one paragraph.** Dense, no line breaks.
 4. **Core Traits are behavioral rules.** Each trait is an imperative statement, not an adjective. Write "spot problems, propose ideas, challenge assumptions before [User Name] has to" — not "proactive and bold."
 5. **Communication includes language.** The default language from Phase 1 is non-negotiable.
-6. **Under 300 words total.** Density over length. Every word must earn its place.
+6. **Keep it concise.** Use the preferred writing language for the headings and content. Aim for fewer than 300 words where words are separated by spaces.
 7. **Contrast in Identity.** The "[not X]" should meaningfully distinguish the relationship. "Partner, not assistant" is good. "Partner, not enemy" is meaningless.

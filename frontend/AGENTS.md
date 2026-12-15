@@ -100,11 +100,21 @@ More specific `AGENTS.md` files under `src/` contain the frontend sections split
 
 ## Code Style
 
-Custom Agent `display_name` is an optional Unicode UI label, edited in
-`AgentSettingsDialog`. Use it with a fallback to `name` for gallery/chat text;
+Custom Agent `display_name` is an optional Unicode UI label, collected at
+bootstrap and editable in `AgentSettingsDialog`. Creation generates an ID for
+labels outside the ID grammar. Use the label with a fallback to `name` for gallery/chat text;
 keep `name` for React identity, URLs, requests, and runtime `agent_name`.
 The 100-code-point budget uses `[...value.trim()].length`, matching Pydantic;
 do not use HTML `maxLength`, which counts UTF-16 code units instead.
+The dialog writes `skills` only when the user changes the selection with
+`skills:read`. Null inherits enabled skills. An explicit list, including an
+empty list, limits the agent to those skills.
+Agent details live at `/workspace/agents/[agent_name]/details` and use the
+owner-scoped `useAgent` query. Direct creation requires agent read and write
+permissions. The optional chat guide also needs run creation permission.
+Details reuse the settings dialog. Save changed fields with the initial revision,
+preserve drafts after a conflict, and keep application tokens in component state
+only until the user closes the one-time reveal.
 
 - **Imports**: Enforced ordering (builtin → external → internal → parent → sibling), alphabetized, newlines between groups. Use inline type imports: `import { type Foo }`.
 - **Unused variables**: Prefix with `_`.

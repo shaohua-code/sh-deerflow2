@@ -21,16 +21,20 @@ import uuid
 from collections.abc import Hashable
 from datetime import UTC, datetime
 
-from sqlalchemy import Engine, create_engine, delete, event, select
+from sqlalchemy import Engine, create_engine, delete, event, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, sessionmaker
 
 from deerflow.config.agents_config import AgentConfig
 from deerflow.config.paths import get_paths
 from deerflow.persistence.agents.base import (
+    AGENT_CREATE_FINGERPRINT,
+    AgentDefinition,
     AgentDeleteOutcome,
     AgentExistsError,
+    AgentRevisionConflict,
     AgentStore,
+    agent_definition,
     parse_agent_config,
 )
 from deerflow.persistence.agents.model import AgentRow
@@ -102,9 +106,29 @@ class SqlAgentStore(AgentStore):
     def __init__(self, url: str) -> None:
         self._Session = get_sync_sessionmaker(url)
 
-    def _row(self, session: Session, name: str, user_id: str) -> AgentRow | None:
+    def _row(self, session: Session, name: str, user_id: str, *, for_update: bool = False) -> AgentRow | None:
         stmt = select(AgentRow).where(AgentRow.user_id == user_id, AgentRow.name == name.lower())
+        if for_update:
+            stmt = stmt.with_for_update()
         return session.execute(stmt).scalar_one_or_none()
+
+    def read_definition(self, name: str, *, user_id: str | None = None) -> AgentDefinition:
+        effective_user = user_id or get_effective_user_id()
+        with self._Session() as session:
+            row = self._row(session, name, effective_user)
+            if row is None:
+                raise FileNotFoundError(f"Agent config not found: {name} (user {effective_user})")
+            return self._definition(row)
+
+    def list_definitions(self, *, user_id: str | None = None) -> list[AgentDefinition]:
+        effective_user = user_id or get_effective_user_id()
+        stmt = select(AgentRow).where(AgentRow.user_id == effective_user).order_by(AgentRow.name)
+        with self._Session() as session:
+            return [self._definition(row) for row in session.scalars(stmt)]
+
+    @staticmethod
+    def _definition(row: AgentRow) -> AgentDefinition:
+        return agent_definition(row.name, row.config or {}, row.soul or None, identity=row.id)
 
     def get(self, name: str, *, user_id: str | None = None) -> AgentConfig:
         effective_user = user_id or get_effective_user_id()
@@ -173,10 +197,14 @@ class SqlAgentStore(AgentStore):
             # UNIQUE(user_id, name) turns the check-then-write race into a clean conflict.
             raise AgentExistsError(f"Agent '{name}' already exists for user '{effective_user}'") from e
 
-    def update(self, name: str, config: dict | None, soul: str | None, *, user_id: str | None = None) -> None:
+    def update(self, name: str, config: dict | None, soul: str | None, *, user_id: str | None = None, expected_revision: str | None = None) -> None:
         effective_user = user_id or get_effective_user_id()
         with self._Session() as session:
-            row = self._row(session, name, effective_user)
+            if session.get_bind().dialect.name == "sqlite":
+                session.execute(text("BEGIN IMMEDIATE"))
+            row = self._row(session, name, effective_user, for_update=True)
+            if expected_revision is not None and (row is None or self._definition(row).revision != expected_revision):
+                raise AgentRevisionConflict
             if row is not None:
                 self._apply_update(row, config, soul)
                 session.commit()
@@ -199,7 +227,9 @@ class SqlAgentStore(AgentStore):
                 session.commit()
             except IntegrityError:
                 session.rollback()
-                existing = self._row(session, name, effective_user)
+                if session.get_bind().dialect.name == "sqlite":
+                    session.execute(text("BEGIN IMMEDIATE"))
+                existing = self._row(session, name, effective_user, for_update=True)
                 if existing is None:
                     raise
                 self._apply_update(existing, config, soul)
@@ -208,7 +238,10 @@ class SqlAgentStore(AgentStore):
     @staticmethod
     def _apply_update(row: AgentRow, config: dict | None, soul: str | None) -> None:
         if config is not None:
+            fingerprint = (row.config or {}).get(AGENT_CREATE_FINGERPRINT)
             row.config = _config_document(config)
+            if fingerprint is not None:
+                row.config[AGENT_CREATE_FINGERPRINT] = fingerprint
         if soul is not None:
             row.soul = soul
 

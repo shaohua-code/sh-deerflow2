@@ -21,6 +21,9 @@ import secrets
 from typing import Any
 
 PAT_TOKEN_PREFIX = "dfp_"
+AGENT_TOKEN_PREFIX = "dfa_"
+_AGENT_TOKEN_SCOPE = re.compile(r"^agent:invoke:([0-9a-f]{32})$")
+_AGENT_INVOKE_PATH = re.compile(r"^/api/agents/[a-z0-9-]+/invoke$")
 PAT_RANDOM_BYTES = 32
 # Best-effort ``last_used_at`` writes are throttled per token so high-volume
 # automation does not turn every request into a database write.
@@ -185,6 +188,26 @@ def generate_pat_token() -> str:
     return PAT_TOKEN_PREFIX + _base62(secrets.token_bytes(PAT_RANDOM_BYTES))
 
 
+def generate_agent_token() -> str:
+    """Use a distinct prefix so older gateways reject these tokens outright."""
+    return AGENT_TOKEN_PREFIX + _base62(secrets.token_bytes(PAT_RANDOM_BYTES))
+
+
+def agent_token_scope(agent_id: str) -> str:
+    return f"agent:invoke:{agent_id}"
+
+
+def resolve_agent_token_identity(scopes: frozenset[str]) -> str | None:
+    if len(scopes) != 1:
+        return None
+    match = _AGENT_TOKEN_SCOPE.fullmatch(next(iter(scopes)))
+    return match[1] if match else None
+
+
+def is_agent_invoke_route(method: str, path: str) -> bool:
+    return method == "POST" and _AGENT_INVOKE_PATH.fullmatch(path.rstrip("/")) is not None
+
+
 def pat_token_digest(token: str) -> str:
     """Return the hex SHA-256 digest persisted for *token*."""
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
@@ -213,7 +236,7 @@ def extract_bearer_token(authorization: str | None) -> str | None:
     return value.strip()
 
 
-async def authenticate_pat(app: Any, authorization: str | None) -> tuple[Any, frozenset[str]]:
+async def authenticate_pat(app: Any, authorization: str | None, *, agent_token: bool = False) -> tuple[Any, frozenset[str]]:
     """Validate the Bearer credential and resolve its owning user.
 
     Returns ``(user, scopes)``. Every token-verdict failure mode — malformed
@@ -225,13 +248,16 @@ async def authenticate_pat(app: Any, authorization: str | None) -> tuple[Any, fr
     from fastapi import HTTPException
 
     token = extract_bearer_token(authorization)
-    if not token or not token.startswith(PAT_TOKEN_PREFIX):
+    if not token or not token.startswith(AGENT_TOKEN_PREFIX if agent_token else PAT_TOKEN_PREFIX):
         raise HTTPException(status_code=401, detail="Invalid token")
     pat_repo = getattr(app.state, "pat_repo", None)
     if pat_repo is None:
         raise HTTPException(status_code=401, detail="Invalid token")
     record = await pat_repo.get_active_by_digest(pat_token_digest(token))
     if record is None or not digest_matches(record.get("token_digest"), token):
+        raise HTTPException(status_code=401, detail="Invalid token")
+    scopes = frozenset(record.get("scopes") or ())
+    if agent_token and resolve_agent_token_identity(scopes) is None:
         raise HTTPException(status_code=401, detail="Invalid token")
     from app.gateway.deps import get_local_provider
 
@@ -242,7 +268,7 @@ async def authenticate_pat(app: Any, authorization: str | None) -> tuple[Any, fr
         # PATs, without needing a FK cascade).
         raise HTTPException(status_code=401, detail="Invalid token")
     await pat_repo.touch_last_used(str(record["id"]))
-    return user, frozenset(record.get("scopes") or ())
+    return user, scopes
 
 
 def validate_scopes(scopes: list[str]) -> list[str]:

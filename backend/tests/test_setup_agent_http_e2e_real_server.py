@@ -81,6 +81,9 @@ def isolated_deer_flow_home(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     staged_config = tmp_path / "config.yaml"
     staged_config.write_text(_MINIMAL_CONFIG_YAML, encoding="utf-8")
     monkeypatch.setenv("DEER_FLOW_CONFIG_PATH", str(staged_config))
+    extensions = tmp_path / "extensions_config.json"
+    extensions.write_text("{}", encoding="utf-8")
+    monkeypatch.setenv("DEER_FLOW_EXTENSIONS_CONFIG_PATH", str(extensions))
 
     return home
 
@@ -151,6 +154,10 @@ def isolated_app(isolated_deer_flow_home: Path, monkeypatch: pytest.MonkeyPatch)
     Each test gets its own sqlite DB and checkpoint store under ``tmp_path``,
     with no cross-test contamination.
     """
+    return isolated_app_factory(isolated_deer_flow_home, monkeypatch)
+
+
+def isolated_app_factory(isolated_deer_flow_home: Path, monkeypatch: pytest.MonkeyPatch):
     _reset_process_singletons(monkeypatch)
 
     # Re-resolve the config from the test-only DEER_FLOW_HOME and pin its
@@ -163,6 +170,81 @@ def isolated_app(isolated_deer_flow_home: Path, monkeypatch: pytest.MonkeyPatch)
     from app.gateway.app import create_app
 
     return create_app()
+
+
+@pytest.mark.no_auto_user
+def test_application_token_http_lifecycle(isolated_deer_flow_home, monkeypatch):
+    from langchain_core.messages import AIMessage
+    from starlette.testclient import TestClient
+
+    config = isolated_deer_flow_home.parent / "config.yaml"
+    config.write_text(_MINIMAL_CONFIG_YAML + "agent_storage:\n  backend: db\n", encoding="utf-8")
+    app = isolated_app_factory(isolated_deer_flow_home, monkeypatch)
+    reply = "你好。" * 900
+    monkeypatch.setattr(
+        "deerflow.agents.lead_agent.agent.create_chat_model",
+        lambda *args, **kwargs: FakeToolCallingModel(responses=[AIMessage(content=f"<think>internal</think>{reply}")]),
+    )
+    with TestClient(app) as client:
+        owner = client.post("/api/v1/auth/register", json={"email": "token-owner@example.com", "password": "strong-password-123"})
+        assert owner.status_code == 201, owner.text
+        session = {"X-CSRF-Token": client.cookies["csrf_token"]}
+        target = "/api/agents/reviewer"
+        tokens = f"{target}/application-tokens"
+        invoke = f"{target}/invoke"
+        definition = client.post("/api/agents", json={"name": "reviewer", "skills": [], "mcp_servers": []}, headers=session)
+        assert definition.status_code == 201, definition.text
+        assert client.post("/api/agents", json={"name": "other"}, headers=session).status_code == 201
+        created = client.post(tokens, json={"name": "外部项目"}, headers=session)
+        assert created.status_code == 201, created.text
+        credential = created.json()
+        bearer = {"Authorization": f"Bearer {credential['token']}"}
+        listing = client.get(tokens)
+        assert listing.json() == {"available": True, "tokens": [{key: credential[key] for key in ("id", "name", "expires_at")}]}
+        assert client.post("/api/runs/wait", json={"assistant_id": "reviewer"}, headers=bearer).status_code == 403
+        assert client.get(target, headers=bearer).status_code == 403
+        assert client.post("/api/agents/other/invoke", json={"message": "你好"}, headers=bearer).status_code == 404
+        assert client.post(invoke, json={"message": "你好", "context": {"agent_name": "other"}}, headers=bearer).status_code == 422
+        assert client.post(invoke, json={"message": "你好"}, headers=session).status_code == 403
+
+        pat = client.post("/api/v1/auth/pats", json={"name": "normal", "scopes": ["runs:create"]}, headers=session)
+        assert pat.status_code == 201, pat.text
+        assert client.post(invoke, json={"message": "你好"}, headers={"Authorization": f"Bearer {pat.json()['token']}"}).status_code == 403
+        owner_cookies = dict(client.cookies)
+        client.cookies.clear()
+        called = client.post(invoke, json={"message": "你好"}, headers=bearer)
+        assert called.status_code == 200, called.text
+        result = called.json()
+        assert result == {"run_id": result["run_id"], "thread_id": result["thread_id"], "status": "success", "output": reply, "error_code": None}
+
+        def failing_model(*args, **kwargs):
+            raise RuntimeError("private model diagnostics")
+
+        monkeypatch.setattr("deerflow.agents.lead_agent.agent.create_chat_model", failing_model)
+        failed = client.post(invoke, json={"message": "你好"}, headers=bearer)
+        assert failed.status_code == 200, failed.text
+        assert failed.json()["status"] == "error"
+        assert failed.json()["error_code"] == "run_failed"
+        assert failed.json()["output"] is None
+        assert "private model diagnostics" not in failed.text
+
+        other_user = client.post("/api/v1/auth/register", json={"email": "other-owner@example.com", "password": "strong-password-456"})
+        assert other_user.status_code == 201, other_user.text
+        other_session = {"X-CSRF-Token": client.cookies["csrf_token"]}
+        assert client.get(tokens).status_code == 404
+        assert client.post("/api/agents", json={"name": "reviewer"}, headers=other_session).status_code == 201
+        assert client.get(tokens).json() == {"available": True, "tokens": []}
+        assert client.delete(f"/api/v1/auth/pats/{credential['id']}", headers=other_session).status_code == 404
+
+        client.cookies.clear()
+        client.cookies.update(owner_cookies)
+        assert client.delete(f"/api/v1/auth/pats/{credential['id']}", headers=session).status_code == 200
+        assert client.post(invoke, json={"message": "你好"}, headers=bearer).status_code == 401
+        rotated = client.post(tokens, json={"name": "新令牌"}, headers=session).json()
+        unrevoked = {"Authorization": f"Bearer {rotated['token']}"}
+        assert client.delete(target, headers=session).status_code == 204
+        assert client.post("/api/agents", json={"name": "reviewer"}, headers=session).status_code == 201
+        assert client.post(invoke, json={"message": "你好"}, headers=unrevoked).status_code == 404
 
 
 def _drain_stream(response, *, timeout: float = 30.0, max_bytes: int = 4 * 1024 * 1024) -> str:
@@ -284,6 +366,8 @@ def test_real_http_create_agent_lands_in_authenticated_user_dir(
             "context": {
                 "agent_name": agent_name,
                 "is_bootstrap": True,
+                "bootstrap_create_only": True,
+                "bootstrap_display_name": "项目助手",
                 "mode": "flash",
                 "thinking_enabled": False,
                 "is_plan_mode": False,
@@ -321,6 +405,20 @@ def test_real_http_create_agent_lands_in_authenticated_user_dir(
 
         soul_text = (expected_dir / "SOUL.md").read_text()
         assert agent_name in soul_text, f"unexpected SOUL content: {soul_text!r}"
+        definition = client.get(f"/api/agents/{agent_name}").json()
+        assert definition["display_name"] == "项目助手"
+        edited = client.put(
+            f"/api/agents/{agent_name}",
+            json={"soul": "手动保存的指令", "mcp_servers": []},
+            headers={"X-CSRF-Token": csrf_token},
+        )
+        assert edited.status_code == 200, edited.text
+        second_thread = str(_uuid.uuid4())
+        assert client.post("/api/threads", json={"thread_id": second_thread}, headers={"X-CSRF-Token": csrf_token}).status_code == 200
+        with client.stream("POST", f"/api/threads/{second_thread}/runs/stream", json=body, headers={"X-CSRF-Token": csrf_token}) as duplicate:
+            assert duplicate.status_code == 200
+            assert "An agent with this ID already exists." in _drain_stream(duplicate)
+        assert client.get(f"/api/agents/{agent_name}").json() == edited.json()
 
         # The smoking-gun assertion: the agent must NOT have landed in default/
         assert not default_dir.exists(), f"REGRESSION: agent landed under users/default/{agent_name} instead of the authenticated user. Default-dir contents: {list(default_dir.rglob('*')) if default_dir.exists() else 'n/a'}"

@@ -21,12 +21,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useUpdateAgent } from "@/core/agents";
+import { Textarea } from "@/components/ui/textarea";
+import { useAgentCapabilityCatalog, useUpdateAgent } from "@/core/agents";
 import type { Agent, ReasoningEffort } from "@/core/agents";
+import { GatewayApiError } from "@/core/api/errors";
 import { useAuth } from "@/core/auth/AuthProvider";
 import { hasPermission, PERMISSIONS } from "@/core/auth/permissions";
 import { useI18n } from "@/core/i18n/hooks";
 import { useModels } from "@/core/models/hooks";
+import { useSkills } from "@/core/skills/hooks";
 import { useSubagents } from "@/core/subagents";
 
 import {
@@ -45,6 +48,84 @@ import {
 
 const REASONING_EFFORTS: ReasoningEffort[] = ["low", "medium", "high"];
 
+function selectionsMatch(left: string[] | null, right: string[] | null) {
+  return (
+    left?.length === right?.length &&
+    !left?.some((name) => !right?.includes(name))
+  );
+}
+
+function AgentCapabilitySelection({
+  title,
+  description,
+  available,
+  selected,
+  onChange,
+  disabled,
+}: {
+  title: string;
+  description: string;
+  available: string[];
+  selected: string[] | null;
+  onChange: (value: string[] | null) => void;
+  disabled: boolean;
+}) {
+  const { t } = useI18n();
+  const names = [...new Set([...available, ...(selected ?? [])])];
+  return (
+    <fieldset className="space-y-2" disabled={disabled}>
+      <legend className="text-sm font-medium">{title}</legend>
+      <p className="text-muted-foreground text-xs">{description}</p>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={selected === null}
+          onChange={(event) =>
+            onChange(event.target.checked ? null : [...available])
+          }
+        />
+        {t.agents.capabilityInherit}
+      </label>
+      {selected !== null && (
+        <div className="grid gap-2 rounded-md border p-3">
+          {names.length === 0 && (
+            <p className="text-muted-foreground text-xs">
+              {t.agents.capabilityEmpty}
+            </p>
+          )}
+          {names.map((name) => (
+            <label
+              key={name}
+              className="flex items-start gap-2 text-sm [overflow-wrap:anywhere]"
+            >
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={selected.includes(name)}
+                onChange={(event) =>
+                  onChange(
+                    event.target.checked
+                      ? [...selected, name]
+                      : selected.filter((item) => item !== name),
+                  )
+                }
+              />
+              <span>
+                {name}
+                {!available.includes(name) && (
+                  <span className="text-muted-foreground block text-xs">
+                    {t.agents.capabilityUnavailable}
+                  </span>
+                )}
+              </span>
+            </label>
+          ))}
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
 interface AgentSettingsDialogProps {
   agent: Agent;
   open: boolean;
@@ -52,8 +133,90 @@ interface AgentSettingsDialogProps {
   canEdit?: boolean;
 }
 
+function AgentSkillSelection({
+  selected,
+  onChange,
+  disabled,
+}: {
+  selected: string[] | null;
+  onChange: (skills: string[] | null) => void;
+  disabled: boolean;
+}) {
+  const { t } = useI18n();
+  const { skills, isLoading, error, refetch } = useSkills();
+  const enabledNames = skills
+    .filter((skill) => skill.enabled)
+    .map(({ name }) => name);
+  const names = [...new Set([...enabledNames, ...(selected ?? [])])];
+  return (
+    <fieldset
+      disabled={disabled || isLoading}
+      className="space-y-2 border-t pt-4"
+    >
+      <legend className="sr-only">{t.agents.settingsSkills}</legend>
+      <p className="text-sm font-medium">{t.agents.settingsSkills}</p>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={selected === null}
+          disabled={Boolean(error)}
+          onChange={(event) =>
+            onChange(event.target.checked ? null : enabledNames)
+          }
+        />
+        {t.agents.settingsAllSkills}
+      </label>
+      {isLoading && (
+        <p role="status" className="text-sm">
+          {t.common.loading}
+        </p>
+      )}
+      {error ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void refetch()}
+        >
+          {t.agents.settingsSkillsRetry}
+        </Button>
+      ) : (
+        selected !== null && (
+          <div className="max-h-48 space-y-2 overflow-y-auto rounded-md border p-3">
+            {names.length === 0 && (
+              <p className="text-muted-foreground text-sm">
+                {t.agents.settingsNoSkills}
+              </p>
+            )}
+            {names.map((name) => (
+              <label key={name} className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  checked={selected.includes(name)}
+                  onChange={(event) =>
+                    onChange(
+                      event.target.checked
+                        ? [...selected, name]
+                        : selected.filter((item) => item !== name),
+                    )
+                  }
+                />
+                {enabledNames.includes(name)
+                  ? name
+                  : t.agents.settingsUnavailableSkill(name)}
+              </label>
+            ))}
+          </div>
+        )
+      )}
+    </fieldset>
+  );
+}
+
 type AgentSettingsDraft = {
   displayName: string;
+  description: string;
+  soul: string;
   model: string;
   temperature: string;
   maxTokens: string;
@@ -66,6 +229,8 @@ type AgentSettingsDraft = {
 function createAgentSettingsDraft(agent: Agent): AgentSettingsDraft {
   return {
     displayName: agent.display_name ?? "",
+    description: agent.description,
+    soul: agent.soul ?? "",
     model: agent.model ?? DEFAULT_MODEL_VALUE,
     temperature:
       agent.model_settings?.temperature != null
@@ -88,6 +253,8 @@ function agentSettingsDraftsMatch(
 ) {
   return (
     left.displayName === right.displayName &&
+    left.description === right.description &&
+    left.soul === right.soul &&
     left.model === right.model &&
     left.temperature === right.temperature &&
     left.maxTokens === right.maxTokens &&
@@ -114,6 +281,10 @@ export function AgentSettingsDialog({
   const { t } = useI18n();
   const { user } = useAuth();
   const canReadSubagents = hasPermission(user, PERMISSIONS.SUBAGENTS_READ);
+  const canReadSkills = hasPermission(user, PERMISSIONS.SKILLS_READ);
+  const catalog = useAgentCapabilityCatalog(
+    open && canEdit && hasPermission(user, PERMISSIONS.AGENTS_READ),
+  );
   const {
     models,
     error: modelsError,
@@ -132,7 +303,17 @@ export function AgentSettingsDialog({
   const [initialDraft] = useState<AgentSettingsDraft>(() =>
     createAgentSettingsDraft(agent),
   );
+  const [initialRevision] = useState(agent.revision);
+  const [initialSkills] = useState(agent.skills ?? null);
+  const [initialGroups] = useState(agent.tool_groups ?? null);
+  const [initialMcp] = useState(agent.mcp_servers ?? null);
+  const [groups, setGroups] = useState(initialGroups);
+  const [mcpServers, setMcpServers] = useState(initialMcp);
+  const [saveConflict, setSaveConflict] = useState(false);
   const [displayName, setDisplayName] = useState(initialDraft.displayName);
+  const [description, setDescription] = useState(initialDraft.description);
+  const [soul, setSoul] = useState(initialDraft.soul);
+  const [selectedSkills, setSelectedSkills] = useState(initialSkills);
   const [model, setModel] = useState(initialDraft.model);
   const [temperature, setTemperature] = useState(initialDraft.temperature);
   const [maxTokens, setMaxTokens] = useState(initialDraft.maxTokens);
@@ -149,6 +330,8 @@ export function AgentSettingsDialog({
   const [confirmingDiscard, setConfirmingDiscard] = useState(false);
   const currentDraft: AgentSettingsDraft = {
     displayName,
+    description,
+    soul,
     model,
     temperature,
     maxTokens,
@@ -157,10 +340,15 @@ export function AgentSettingsDialog({
     subagentAccess,
     selectedSubagents,
   };
-  const hasUnsavedChanges = !agentSettingsDraftsMatch(
-    currentDraft,
-    initialDraft,
-  );
+  const skillsChanged =
+    canReadSkills && !selectionsMatch(selectedSkills, initialSkills);
+  const groupsChanged = !selectionsMatch(groups, initialGroups);
+  const mcpChanged = !selectionsMatch(mcpServers, initialMcp);
+  const hasUnsavedChanges =
+    skillsChanged ||
+    groupsChanged ||
+    mcpChanged ||
+    !agentSettingsDraftsMatch(currentDraft, initialDraft);
 
   // 只有模型目录明确声明能力时才显示思考/推理控件；目录不可用时保存其他字段
   // 必须保留原值，不能把“未知”误当成“不支持”并清空配置。
@@ -235,21 +423,51 @@ export function AgentSettingsDialog({
       await updateAgent.mutateAsync({
         name: agent.name,
         request: {
-          display_name: displayName.trim() || null,
-          model: model === DEFAULT_MODEL_VALUE ? null : model,
-          model_settings: parsedSettings.modelSettings,
-          thinking_enabled: hasSelectedModelMetadata
-            ? supportsThinking
-              ? selectionToThinkingEnabled(thinking)
-              : null
-            : (agent.thinking_enabled ?? null),
-          reasoning_effort: hasSelectedModelMetadata
-            ? supportsReasoningEffort && reasoningEffort !== INHERIT_VALUE
-              ? (reasoningEffort as ReasoningEffort)
-              : null
-            : (agent.reasoning_effort ?? null),
+          ...(initialRevision ? { revision: initialRevision } : {}),
+          ...(displayName !== initialDraft.displayName
+            ? { display_name: displayName.trim() || null }
+            : {}),
+          ...(description !== initialDraft.description
+            ? { description: description.trim() }
+            : {}),
+          ...(soul !== initialDraft.soul ? { soul } : {}),
+          ...(skillsChanged ? { skills: selectedSkills } : {}),
+          ...(groupsChanged ? { tool_groups: groups } : {}),
+          ...(mcpChanged ? { mcp_servers: mcpServers } : {}),
+          ...(model !== initialDraft.model
+            ? { model: model === DEFAULT_MODEL_VALUE ? null : model }
+            : {}),
+          ...(temperature !== initialDraft.temperature ||
+          maxTokens !== initialDraft.maxTokens
+            ? { model_settings: parsedSettings.modelSettings }
+            : {}),
+          ...(hasSelectedModelMetadata &&
+          (thinking !== initialDraft.thinking ||
+            (model !== initialDraft.model && !supportsThinking))
+            ? {
+                thinking_enabled: supportsThinking
+                  ? selectionToThinkingEnabled(thinking)
+                  : null,
+              }
+            : {}),
+          ...(hasSelectedModelMetadata &&
+          (reasoningEffort !== initialDraft.reasoningEffort ||
+            (model !== initialDraft.model && !supportsReasoningEffort))
+            ? {
+                reasoning_effort:
+                  supportsReasoningEffort && reasoningEffort !== INHERIT_VALUE
+                    ? (reasoningEffort as ReasoningEffort)
+                    : null,
+              }
+            : {}),
           // 没有独立的目录读取权限时保留原绑定，不把不可见目录写成空白名单。
-          ...(canReadSubagents
+          ...(canReadSubagents &&
+          (subagentAccess !== initialDraft.subagentAccess ||
+            selectedSubagents.length !==
+              initialDraft.selectedSubagents.length ||
+            selectedSubagents.some(
+              (name) => !initialDraft.selectedSubagents.includes(name),
+            ))
             ? {
                 allowed_subagents: selectionToAllowedSubagents(
                   subagentAccess,
@@ -261,7 +479,15 @@ export function AgentSettingsDialog({
       });
       toast.success(t.agents.settingsSaved);
       onOpenChange(false);
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof GatewayApiError &&
+        error.status === 409 &&
+        error.message === "agent_revision_conflict"
+      ) {
+        setSaveConflict(true);
+        return;
+      }
       // 配置写入异常保留在诊断渠道，用户只看到本地化提示。
       toast.error(t.agents.settingsSaveFailed);
     }
@@ -299,6 +525,11 @@ export function AgentSettingsDialog({
           ) : null}
 
           <div className="min-h-0 min-w-0 space-y-4 overflow-y-auto overscroll-contain px-1 py-1">
+            {saveConflict && (
+              <p role="alert" className="text-destructive text-sm">
+                {t.agents.settingsRevisionConflict}
+              </p>
+            )}
             <div className="space-y-1.5">
               <label
                 htmlFor="agent-display-name"
@@ -322,6 +553,24 @@ export function AgentSettingsDialog({
                 {[...displayName.trim()].length}/100
               </p>
             </div>
+            <label className="block space-y-1.5 text-sm font-medium">
+              <span>{t.agents.detailsDescription}</span>
+              <Textarea
+                rows={2}
+                value={description}
+                disabled={updateAgent.isPending || !canEdit}
+                onChange={(event) => setDescription(event.target.value)}
+              />
+            </label>
+            <label className="block space-y-1.5 text-sm font-medium">
+              <span>{t.agents.detailsInstructions}</span>
+              <Textarea
+                rows={5}
+                value={soul}
+                disabled={updateAgent.isPending || !canEdit}
+                onChange={(event) => setSoul(event.target.value)}
+              />
+            </label>
             {/* Default model */}
             <div className="space-y-1.5">
               <span className="text-sm font-medium">
@@ -481,6 +730,48 @@ export function AgentSettingsDialog({
                 </Select>
               </div>
             )}
+
+            {canReadSkills && (
+              <AgentSkillSelection
+                selected={selectedSkills}
+                onChange={setSelectedSkills}
+                disabled={!canEdit || updateAgent.isPending}
+              />
+            )}
+            {catalog.data ? (
+              <div className="space-y-4 border-t pt-4">
+                <AgentCapabilitySelection
+                  title={t.agents.toolGroupsTitle}
+                  description={t.agents.toolGroupsHelp}
+                  available={catalog.data.tool_groups}
+                  selected={groups}
+                  onChange={setGroups}
+                  disabled={!canEdit || updateAgent.isPending}
+                />
+                <AgentCapabilitySelection
+                  title={t.agents.mcpServersTitle}
+                  description={t.agents.mcpServersHelp}
+                  available={catalog.data.mcp_servers}
+                  selected={mcpServers}
+                  onChange={setMcpServers}
+                  disabled={!canEdit || updateAgent.isPending}
+                />
+              </div>
+            ) : catalog.isError ? (
+              <div className="flex items-center gap-2" role="status">
+                <p className="text-muted-foreground text-xs">
+                  {t.agents.capabilityLoadFailed}
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void catalog.refetch()}
+                  disabled={catalog.isFetching}
+                >
+                  {t.agents.retry}
+                </Button>
+              </div>
+            ) : null}
 
             <div className="space-y-2 border-t pt-4">
               <div>

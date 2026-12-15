@@ -29,11 +29,11 @@ export function AgentGallery() {
   const canEdit = hasPermission(user, PERMISSIONS.AGENTS_WRITE);
   const canDelete = hasPermission(user, PERMISSIONS.AGENTS_DELETE);
   // 卡片上的「对话」入口即新建会话，受 IAM 按钮码管控；未受控（null）时照常显示。
-  const canChat = useIamButton(IAM_BUTTON_CODES.chatCreate);
+  const iamCanChat = useIamButton(IAM_BUTTON_CODES.chatCreate);
+  const canChat = iamCanChat && hasPermission(user, PERMISSIONS.RUNS_CREATE);
   const createPermissionsMissing = getMissingPermissions(user, [
     PERMISSIONS.AGENTS_READ,
     PERMISSIONS.AGENTS_WRITE,
-    PERMISSIONS.RUNS_CREATE,
   ]);
   const restrictedPermissions = getMissingPermissions(user, [
     PERMISSIONS.AGENTS_READ,

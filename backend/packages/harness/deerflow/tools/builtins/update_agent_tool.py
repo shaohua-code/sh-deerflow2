@@ -35,10 +35,11 @@ from langgraph.types import Command
 from pydantic import BaseModel, BeforeValidator
 
 from deerflow.authz.route_permissions import missing_runtime_route_permissions
-from deerflow.config.agents_config import load_agent_config, preserve_non_managed_fields, validate_agent_name
+from deerflow.config.agents_config import preserve_non_managed_fields, validate_agent_name
 from deerflow.config.app_config import get_app_config
 from deerflow.config.paths import get_paths
 from deerflow.persistence.agents import get_agent_store
+from deerflow.persistence.agents.base import AgentRevisionConflict
 from deerflow.runtime.user_context import resolve_runtime_user_id
 from deerflow.tools.types import Runtime
 
@@ -163,6 +164,14 @@ def update_agent(
     if model is not None and get_app_config().get_model_config(model) is None:
         return _err(f"Unknown model '{model}'. Pass a model name that exists in config.yaml's models section.")
 
+    store = get_agent_store()
+    try:
+        definition = store.read_definition(agent_name, user_id=user_id)
+    except FileNotFoundError:
+        return _err(f"Agent '{agent_name}' does not exist for the current user. Use setup_agent to create a new agent first.")
+    except ValueError as e:
+        return _err(f"Agent '{agent_name}' has an unreadable config: {e}")
+
     paths = get_paths()
     agent_dir = paths.user_agent_dir(user_id, agent_name)
     legacy_dir = paths.agent_dir(agent_name)
@@ -174,18 +183,10 @@ def update_agent(
     # to the legacy shared config via resolve_agent_dir, silently forking
     # a brand-new config.yaml/SOUL.md into the memory-only directory
     # instead of blocking (mirrors resolve_agent_dir's guard, see #3390).
-    if not (agent_dir / "config.yaml").exists() and (legacy_dir / "config.yaml").exists():
+    if definition.identity is None and not (agent_dir / "config.yaml").exists() and (legacy_dir / "config.yaml").exists():
         return _err(f"Agent '{agent_name}' only exists in the legacy shared layout and is not scoped to a user. Run scripts/migrate_user_isolation.py to move legacy agents into the per-user layout before updating.")
 
-    try:
-        existing_cfg = load_agent_config(agent_name, user_id=user_id)
-    except FileNotFoundError:
-        return _err(f"Agent '{agent_name}' does not exist for the current user. Use setup_agent to create a new agent first.")
-    except ValueError as e:
-        return _err(f"Agent '{agent_name}' has an unreadable config: {e}")
-
-    if existing_cfg is None:
-        return _err(f"Agent '{agent_name}' could not be loaded.")
+    existing_cfg = definition.config
 
     updated_fields: list[str] = []
 
@@ -253,7 +254,9 @@ def update_agent(
     # and no soul was supplied.
     if config_changed or soul is not None:
         try:
-            get_agent_store().update(agent_name, config_data if config_changed else None, soul, user_id=user_id)
+            store.update(agent_name, config_data if config_changed else None, soul, user_id=user_id, expected_revision=definition.revision)
+        except AgentRevisionConflict:
+            return _err("The agent configuration changed during this update. Reload it before saving.")
         except Exception as e:
             logger.error("[update_agent] Failed to update agent '%s' (user=%s): %s", agent_name, user_id, e, exc_info=True)
             return _err(f"Failed to update agent '{agent_name}': {e}")

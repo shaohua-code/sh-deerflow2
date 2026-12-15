@@ -88,6 +88,7 @@ from deerflow.sandbox.lease import SANDBOX_SERVER_OWNED_CONTEXT_KEYS
 from deerflow.trace_context import DEERFLOW_TRACE_METADATA_KEY, ensure_trace_id
 from deerflow.tracing import inject_langfuse_metadata
 from deerflow.utils.assembly_io import run_assembly
+from deerflow.utils.llm_text import extract_response_text, strip_think_blocks
 from deerflow.utils.messages import message_to_text
 from deerflow.workspace_changes import capture_workspace_snapshot, get_changed_output_paths, record_workspace_changes
 from deerflow.workspace_changes.types import WorkspaceSnapshot
@@ -821,6 +822,7 @@ async def run_agent(
     stream_subgraphs: bool = False,
     interrupt_before: list[str] | Literal["*"] | None = None,
     interrupt_after: list[str] | Literal["*"] | None = None,
+    capture_application_output: bool = False,
 ) -> None:
     """Execute an agent in the background, publishing events to *bridge*."""
 
@@ -1472,6 +1474,16 @@ async def run_agent(
                 produced_output_paths,
             )
             delivery_error = _delivery_error(delivery_content)
+            if capture_application_output and not delivery_error and not stop_reason:
+                try:
+                    messages = await _materialized_checkpoint_messages(accessor, thread_id)
+                    record.application_input_required = _ends_on_human_input_request(messages)
+                    if not record.application_input_required and messages:
+                        message = messages[-1]
+                        if _message_type(message) == "ai" and _is_visible_message(message) and not getattr(message, "tool_calls", None):
+                            record.application_output = strip_think_blocks(extract_response_text(message.content)) or None
+                except Exception:
+                    logger.exception("Could not capture application output for run %s", run_id)
             cancel_action = await run_manager.set_status_if_not_cancelled(
                 run_id,
                 RunStatus.error if delivery_error else RunStatus.success,

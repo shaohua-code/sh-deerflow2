@@ -3,15 +3,18 @@ import logging
 from langchain_core.messages import ToolMessage
 from langchain_core.tools import tool
 from langgraph.types import Command
+from pydantic import TypeAdapter, ValidationError
 
 from deerflow.authz.route_permissions import missing_runtime_route_permissions
-from deerflow.config.agents_config import SOUL_FILENAME, validate_agent_name
+from deerflow.config.agents_config import SOUL_FILENAME, AgentDisplayName, validate_agent_name
 from deerflow.config.paths import get_paths
 from deerflow.persistence.agents import get_agent_store
+from deerflow.persistence.agents.base import AgentExistsError, AgentRevisionConflict
 from deerflow.runtime.user_context import resolve_runtime_user_id
 from deerflow.tools.types import Runtime
 
 logger = logging.getLogger(__name__)
+_display_name_adapter = TypeAdapter(AgentDisplayName)
 
 
 @tool(parse_docstring=True)
@@ -43,6 +46,7 @@ def setup_agent(
                     ToolMessage(
                         content="Error: soul content is empty; refusing to create agent with an empty SOUL.md",
                         tool_call_id=runtime.tool_call_id,
+                        status="error",
                     )
                 ]
             }
@@ -71,25 +75,37 @@ def setup_agent(
     try:
         agent_name = validate_agent_name(agent_name)
         if agent_name:
-            # Custom agents are persisted under the current user's bucket (via
-            # the configured store — file or db) so different users, and
-            # different nodes, resolve the same agent. setup is idempotent, so
-            # this is an upsert.
+            context = runtime.context or {}
+            create_only = context.get("is_bootstrap") is True and context.get("bootstrap_create_only") is True
+            # The older setup flow can update an existing definition. The
+            # creation wizard always uses a create-only transaction.
             user_id = resolve_runtime_user_id(runtime)
             config_data: dict = {"name": agent_name}
             store = get_agent_store()
-            try:
-                existing = store.get(agent_name, user_id=user_id)
-            except FileNotFoundError:
-                pass  # First bootstrap has no user-authored label to preserve.
+            existing = None
+            if not create_only:
+                try:
+                    existing = store.read_definition(agent_name, user_id=user_id)
+                except FileNotFoundError:
+                    pass
+            if existing is None:
+                if context.get("is_bootstrap") is True and context.get("bootstrap_display_name") is not None:
+                    try:
+                        display_name = _display_name_adapter.validate_python(context["bootstrap_display_name"], strict=True)
+                    except ValidationError:
+                        return Command(update={"messages": [ToolMessage("Invalid agent display name.", tool_call_id=runtime.tool_call_id, status="error")]})
+                    if display_name:
+                        config_data["display_name"] = display_name
             else:
-                if existing.display_name is not None:
-                    config_data["display_name"] = existing.display_name
+                config_data.update(existing.config.model_dump(exclude_unset=True, exclude={"name"}))
             if description:
                 config_data["description"] = description
             if skills is not None:
                 config_data["skills"] = skills
-            store.update(agent_name, config_data, soul, user_id=user_id)
+            if create_only:
+                store.create(agent_name, config_data, soul, user_id=user_id)
+            else:
+                store.update(agent_name, config_data, soul, user_id=user_id, expected_revision=existing.revision if existing else None)
         else:
             # Default agent (no agent_name): SOUL.md lives at the global base
             # dir. It is not a custom-agent record, so it stays file-based
@@ -106,6 +122,12 @@ def setup_agent(
             }
         )
 
+    except AgentExistsError:
+        return Command(update={"messages": [ToolMessage("An agent with this ID already exists.", tool_call_id=runtime.tool_call_id, status="error")]})
+    except AgentRevisionConflict:
+        return Command(update={"messages": [ToolMessage("The agent configuration changed. Reload it before saving.", tool_call_id=runtime.tool_call_id, status="error")]})
+    except ValueError as e:
+        return Command(update={"messages": [ToolMessage(content=f"Error: {e}", tool_call_id=runtime.tool_call_id, status="error")]})
     except Exception as e:
         logger.error(f"[agent_creator] Failed to create agent '{agent_name}': {e}", exc_info=True)
-        return Command(update={"messages": [ToolMessage(content=f"Error: {e}", tool_call_id=runtime.tool_call_id)]})
+        return Command(update={"messages": [ToolMessage(content="Error: could not save the agent.", tool_call_id=runtime.tool_call_id, status="error")]})

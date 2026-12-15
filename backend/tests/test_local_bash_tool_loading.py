@@ -1,6 +1,11 @@
 from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+from langchain_core.tools import tool
 
 from deerflow.sandbox.security import is_host_bash_allowed
+from deerflow.tools.mcp_metadata import tag_mcp_tool
 from deerflow.tools.tools import get_available_tools
 
 
@@ -85,3 +90,28 @@ def test_get_available_tools_keeps_bash_for_aio_sandbox(monkeypatch):
 def test_is_host_bash_allowed_defaults_false_when_sandbox_missing():
     assert is_host_bash_allowed(SimpleNamespace()) is False
     assert is_host_bash_allowed(SimpleNamespace(sandbox=None)) is False
+
+
+@pytest.mark.parametrize(
+    ("selected", "expected"),
+    [(None, {"documents", "calendar", "unlabelled"}), ([], set()), (["calendar", "retired"], {"calendar"})],
+)
+def test_agent_mcp_server_selection_filters_the_bound_catalog(monkeypatch, selected, expected):
+    def make_tool(name, server=None):
+        @tool(name)
+        def read() -> str:
+            """Return a test result."""
+            return "ok"
+
+        return tag_mcp_tool(read, server_name=server)
+
+    config = _make_config(allow_host_bash=False)
+    monkeypatch.setattr(
+        "deerflow.config.extensions_config.ExtensionsConfig.from_file",
+        lambda: SimpleNamespace(get_enabled_mcp_servers=lambda: {"docs": object(), "calendar": object()}),
+    )
+    cached = Mock(return_value=[make_tool("documents", "docs"), make_tool("calendar", "calendar"), make_tool("unlabelled")])
+    monkeypatch.setattr("deerflow.mcp.cache.get_cached_mcp_tools", cached)
+    available = get_available_tools(groups=[], mcp_servers=selected, app_config=config)
+    assert {item.name for item in available} & {"documents", "calendar", "unlabelled"} == expected
+    assert cached.called == (selected != [])

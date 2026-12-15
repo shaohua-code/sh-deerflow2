@@ -34,6 +34,25 @@ async function openSettings(
     allowed_subagents: allowedSubagents,
   };
   mockLangGraphAPI(page, { agents: [agent] });
+  await page.route("**/api/product/v1/bootstrap", (route) =>
+    route.fulfill({
+      json: {
+        api_version: 1,
+        product: {
+          name: "Flow Desk",
+          name_zh: "Flow Desk",
+          features: { agents: true, chats: true },
+        },
+        user: { id: "default", is_admin: true },
+      },
+    }),
+  );
+  await page.route("**/api/product/v1/settings", (route) =>
+    route.fulfill({ json: { api_version: 1, settings: [] } }),
+  );
+  await page.route("**/api/agents/capabilities/catalog", (route) =>
+    route.fulfill({ json: { tool_groups: [], mcp_servers: [] } }),
+  );
   await page.route("**/api/models", (route) =>
     route.fulfill({
       json: {
@@ -72,9 +91,11 @@ async function openSettings(
     return route.fulfill({ json: agent });
   });
   await page.goto("/workspace/agents");
-  await page.getByTitle("Agent settings", { exact: true }).click();
+  await page
+    .getByRole("button", { name: "Agent settings for test-agent", exact: true })
+    .click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("combobox").last().click();
+  await dialog.getByRole("combobox", { name: "Subagent access" }).click();
   await page
     .getByRole("option", { name: "Selected subagents", exact: true })
     .click();

@@ -24,7 +24,7 @@ from deerflow.tools.builtins import (
     task_tool,
     view_image_tool,
 )
-from deerflow.tools.mcp_metadata import tag_mcp_tool
+from deerflow.tools.mcp_metadata import get_mcp_source, tag_mcp_tool
 from deerflow.tools.sync import make_sync_tool_wrapper
 
 logger = logging.getLogger(__name__)
@@ -78,6 +78,7 @@ def get_available_tools(
     model_name: str | None = None,
     subagent_enabled: bool = False,
     *,
+    mcp_servers: list[str] | None = None,
     include_upload_tool: bool = True,
     include_conversation_reader: bool = False,
     app_config: AppConfig | None = None,
@@ -90,6 +91,7 @@ def get_available_tools(
     Args:
         groups: Optional list of tool groups to filter by.
         include_mcp: Whether to include tools from MCP servers (default: True).
+        mcp_servers: Optional allowlist of enabled MCP server names.
         model_name: Optional model name to determine if vision tools should be included.
         subagent_enabled: Whether to include subagent tools (task, task_status).
         include_upload_tool: Whether to include ``list_uploaded_files`` (default: True).
@@ -164,14 +166,18 @@ def get_available_tools(
     # made through the Gateway API (which runs in a separate process) are immediately
     # reflected when loading MCP tools.
     mcp_tools = []
-    if include_mcp:
+    if include_mcp and mcp_servers != []:
         try:
             from deerflow.config.extensions_config import ExtensionsConfig
             from deerflow.mcp.cache import get_cached_mcp_tools
 
             extensions_config = ExtensionsConfig.from_file()
-            if extensions_config.get_enabled_mcp_servers():
+            enabled_servers = extensions_config.get_enabled_mcp_servers()
+            if enabled_servers:
                 mcp_tools = get_cached_mcp_tools()
+                if mcp_servers is not None:
+                    allowed_servers = set(mcp_servers).intersection(enabled_servers)
+                    mcp_tools = [tool for tool in mcp_tools if (get_mcp_source(tool) or {}).get("server_name") in allowed_servers]
                 if mcp_tools:
                     logger.info(f"Using {len(mcp_tools)} cached MCP tool(s)")
 

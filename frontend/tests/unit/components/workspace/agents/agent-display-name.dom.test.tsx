@@ -29,8 +29,12 @@ rs.mock("next/navigation", () => ({
 rs.mock("@/core/agents", () => ({
   useDeleteAgent: () => ({ mutateAsync: deleteAgent, isPending: false }),
   useUpdateAgent: () => ({ mutateAsync, isPending: false }),
+  useAgentCapabilityCatalog: () => ({ data: undefined, isError: false }),
 }));
 rs.mock("@/core/models/hooks", () => ({ useModels: () => ({ models: [] }) }));
+rs.mock("@/core/skills/hooks", () => ({
+  useSkills: () => ({ skills: [], isLoading: false, error: null }),
+}));
 rs.mock("@/core/subagents", () => ({
   useSubagents: (enabled = true) => {
     useSubagentsMock(enabled);

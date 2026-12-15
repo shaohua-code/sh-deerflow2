@@ -201,6 +201,7 @@ class SubagentBatchService:
             tools = await run_assembly(
                 get_available_tools,
                 groups=spec.get("tool_groups"),
+                **({"mcp_servers": spec["mcp_servers"]} if spec.get("mcp_servers") is not None else {}),
                 model_name=effective_model,
                 subagent_enabled=False,
                 include_upload_tool=False,

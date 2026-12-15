@@ -906,11 +906,65 @@ export const enUS: Translations = {
       "Describe the agent you want — I'll help you create it through conversation.",
     nameStepTitle: "Name your new Agent",
     nameStepHint:
-      "Letters, digits, and hyphens only — stored lowercase (e.g. code-reviewer)",
-    nameStepPlaceholder: "e.g. code-reviewer",
+      "Use English, Chinese, or another language. An ID is generated for links.",
+    nameStepPlaceholder: "e.g. Code Review Assistant",
     nameStepContinue: "Continue",
-    nameStepInvalidError:
-      "Invalid name — use only letters, digits, and hyphens",
+    createDirect: "Create agent",
+    createGuided: "Create through chat",
+    createFailed: "Could not create the agent. Try again.",
+    details: "Details",
+    detailsFor: (name) => `View details for ${name}`,
+    detailsEdit: "Edit configuration",
+    settingsRevisionConflict:
+      "This configuration changed elsewhere. Copy your draft, refresh the details, then apply your changes again.",
+    detailsConfiguration: "Agent configuration",
+    detailsIdentifier: "Agent ID",
+    detailsDescription: "Description",
+    detailsInstructions: "Instructions",
+    detailsEmptyInstructions:
+      "The agent uses the default behavior until you add instructions.",
+    detailsNoSkills: "All skills disabled",
+    detailsNotFound: "This agent could not be found. Check the agent list.",
+    detailsLoadFailed: "Could not load agent details. Try again.",
+    toolGroupsTitle: "Tool groups",
+    toolGroupsHelp:
+      "Choose which configured tool groups this agent can use. Built-in tools are managed separately.",
+    mcpServersTitle: "MCP servers",
+    mcpServersHelp:
+      "Choose from MCP servers enabled by the administrator. The same selection applies to native subagents.",
+    capabilityInherit: "Use the deployment defaults",
+    capabilityNone: "Disabled",
+    capabilityEmpty: "No items are available.",
+    capabilityUnavailable: "Unavailable in this deployment",
+    capabilityLoadFailed: "Could not load tool groups and MCP servers.",
+    knowledgeTitle: "Knowledge base",
+    knowledgeStatus:
+      "Agent knowledge bases are pending. Project documents are available in supported project chats.",
+    apiIntro:
+      "Call this agent from your project's backend using the dedicated endpoint and an application token.",
+    apiWaitHint:
+      "Each call starts a new conversation and returns JSON with the run ID, conversation ID, status, output and error code.",
+    apiTokenTitle: "Application tokens",
+    apiTokenHint:
+      "Each token is bound to this agent and expires after 90 days.",
+    apiTokenUsage:
+      "Copy the token now. Store it on your project's backend and set DEERFLOW_TOKEN before running the example.",
+    apiTokenName: "Application name",
+    apiTokenCreate: "Create token",
+    apiTokenCopy: "Copy token",
+    apiTokenRevoke: "Revoke",
+    apiTokenUnavailable:
+      "Application tokens require database-backed agents and a compatible authorization setup.",
+    apiTokenLoadFailed: "Could not load application tokens.",
+    apiTokenCreateFailed: "Could not create the token.",
+    apiTokenRevokeFailed: "Could not revoke the token.",
+    apiTokenExpires: (date: string) => `Expires ${date}`,
+    apiTitle: "API integration",
+    apiSamplePrompt: "What can you help me with?",
+    apiCopy: "Copy command",
+    apiCopied: "Command copied",
+    apiCopyFailed: "Could not copy. Select the command to copy it manually.",
+    nameStepInvalidError: "Enter a visible name of at most 100 characters.",
     nameStepAlreadyExistsError: "An agent with this name already exists",
     nameStepNetworkError:
       "Network request failed — check your network or backend connection",
@@ -950,6 +1004,11 @@ export const enUS: Translations = {
     settingsDisplayName: "Display name",
     settingsDisplayNameTooLong:
       "Display name must be at most 100 Unicode code points.",
+    settingsSkills: "Skills",
+    settingsAllSkills: "Use all enabled skills",
+    settingsSkillsRetry: "Could not load skills. Retry",
+    settingsNoSkills: "No skills available",
+    settingsUnavailableSkill: (name) => `${name} (unavailable)`,
     settingsDisplayNameHint:
       "Supports Unicode. Leave blank to use the agent identifier",
     settingsDescription:

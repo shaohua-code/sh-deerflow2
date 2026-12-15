@@ -169,6 +169,86 @@ Revocation is immediate.
 - Revoking or deleting the owning user invalidates their PATs on the next
   request.
 
+### Invoke a Custom Agent from another application
+
+Open **Agents → Details → API integration** and create an application token.
+This requires an interactive session with `agents:read`, `agents:write` and
+`runs:create`. Application tokens require durable SQL token storage and
+`agent_storage.backend: db`. Central IAM online authorization requires a
+separate service identity flow and currently disables application-token issuance
+and invocation. IAM sign-in is supported when online authorization is disabled.
+
+The token is bound to one owned Agent instance and is shown once. Use a separate
+token per calling project, store it on the project backend and use trusted HTTPS.
+Rotate by creating a replacement before revoking the current token. Revocation
+blocks future calls. Deleting an Agent makes its tokens unusable, including
+when an Agent with the same name is created later.
+
+```bash
+curl -X POST https://flow.example.com/api/agents/code-reviewer/invoke \
+  -H "Authorization: Bearer $DEERFLOW_TOKEN" \
+  -H "Content-Type: application/json" \
+  --data-raw '{"message":"请用中文说明你能帮我做什么。"}'
+```
+
+```powershell
+Invoke-RestMethod -Uri "https://flow.example.com/api/agents/code-reviewer/invoke" -Method Post `
+  -Headers @{ Authorization = "Bearer $env:DEERFLOW_TOKEN" } `
+  -ContentType "application/json; charset=utf-8" `
+  -Body ([Text.Encoding]::UTF8.GetBytes('{"message":"请用中文说明你能帮我做什么。"}'))
+```
+
+Each call starts a new owner-scoped thread and waits for its run. The input is
+a single text message, up to 32,000 characters. The Agent configuration governs
+the model, tools, Skills and MCP servers. Application runs omit personal memory
+and self-editing, and use the usual tool authorization and safety checks.
+Thread history is visible to the owner in DeerFlow. Application v1 supports
+synchronous text responses. Each retry starts a separate run.
+
+```json
+{
+  "run_id": "…",
+  "thread_id": "…",
+  "status": "success",
+  "output": "你好，我可以帮你审查代码。",
+  "error_code": null
+}
+```
+
+An admitted run returns the same response shape for failure. Check
+`error_code` even when `status` is `success`. The codes are `run_failed`,
+`run_timeout`, `run_interrupted`, `run_incomplete`, `run_stopped`,
+`input_required` and `output_unavailable`. Authentication, target mismatch,
+invalid input and admission failures use HTTP errors. A run that requires
+human input can be inspected from the owner's workspace.
+
+Session management endpoints are
+`GET /api/agents/{name}/application-tokens` (active tokens),
+`POST /api/agents/{name}/application-tokens` (body fields `name` and optional
+`expires_in_days` from 1 to 365, default 90), and
+`DELETE /api/v1/auth/pats/{id}` (revocation). The application token can call only
+`POST /api/agents/{name}/invoke` for its bound instance. For account automation
+with a personal access token, the existing `/api/runs/wait` and
+`/api/runs/stream` accept `assistant_id` and retain their LangGraph-compatible
+response formats.
+
+### Custom Agent configuration
+
+`GET /api/agents` and `GET /api/agents/{name}` return the current `revision`.
+Send it in `PUT /api/agents/{name}` alongside the edited fields. A stale save
+returns `409 agent_revision_conflict`. Direct creation accepts an optional UUID
+`creation_id`. Repeating the same request with the same owner and Agent ID
+returns the existing definition. A different request for that ID returns 409.
+
+`GET /api/agents/capabilities/catalog` exposes logical names of tool groups and
+enabled MCP servers. For `tool_groups`, `skills` and `mcp_servers`, null inherits
+the deployment selection, an empty list disables that category and a list
+limits it to the selected entries. The MCP filter applies to regular and
+durable batch native subagents too. Built-in tools, alternative execution
+integrations and deployment authorization have their own controls. Independent
+knowledge-base bindings are pending. Project document access follows existing
+project and conversation permissions.
+
 ### Personal Memory
 
 Browser clients may send `X-Expected-User-Id` on `/api/memory` reads (including

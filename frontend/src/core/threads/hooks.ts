@@ -171,6 +171,7 @@ export function hasToolResult(messages: Message[], toolName: string): boolean {
   return messages.some(
     (message) =>
       message.type === "tool" &&
+      message.status !== "error" &&
       (message.name === toolName ||
         matchingToolCallIds.has(message.tool_call_id)),
   );

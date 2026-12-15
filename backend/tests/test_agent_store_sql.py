@@ -8,7 +8,9 @@ signature the GitHub registry keys its cache off.
 
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from threading import Barrier
 from unittest import mock
 
 import pytest
@@ -16,7 +18,7 @@ from sqlalchemy import create_engine
 
 import deerflow.persistence.agents.model as agent_model
 from deerflow.config.agents_config import AgentConfig
-from deerflow.persistence.agents.base import AgentExistsError
+from deerflow.persistence.agents.base import AgentExistsError, AgentRevisionConflict
 from deerflow.persistence.agents.model import AgentRow
 from deerflow.persistence.agents.sql import SqlAgentStore
 from deerflow.persistence.base import Base
@@ -42,6 +44,26 @@ def test_create_and_get_round_trips_config_and_soul(store):
     assert cfg.description == "reviews code"
     assert cfg.model == "gpt-x"
     assert store.get_soul("reviewer", user_id="u1") == "You review."
+
+
+def test_concurrent_revision_updates_commit_only_one_snapshot(store):
+    store.create("reviewer", {"description": "original"}, "original soul", user_id="u1")
+    revision = store.read_definition("reviewer", user_id="u1").revision
+    ready = Barrier(2, timeout=10)
+
+    def save(value: str):
+        ready.wait()
+        try:
+            store.update("reviewer", {"description": value}, value, user_id="u1", expected_revision=revision)
+            return value
+        except AgentRevisionConflict:
+            return None
+
+    with ThreadPoolExecutor(2) as workers:
+        results = [result for result in workers.map(save, ("first", "second")) if result is not None]
+    assert len(results) == 1
+    updated = store.read_definition("reviewer", user_id="u1")
+    assert updated.config.description == updated.soul == results[0]
 
 
 def test_display_name_is_config_data_not_storage_identity(store):
@@ -119,10 +141,10 @@ def test_update_insert_race_recovers_via_upsert(store):
     real_row = store._row  # bound method captured before patching
     seen = {"n": 0}
 
-    def racing_row(session, name, user_id):
+    def racing_row(session, name, user_id, *, for_update=False):
         seen["n"] += 1
         # First call is the pre-insert probe: pretend the winner isn't there yet.
-        return None if seen["n"] == 1 else real_row(session, name, user_id)
+        return None if seen["n"] == 1 else real_row(session, name, user_id, for_update=for_update)
 
     with mock.patch.object(store, "_row", side_effect=racing_row):
         # Must not raise: the loser recovers into a true upsert (last write wins).

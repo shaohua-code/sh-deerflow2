@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 
@@ -20,6 +21,10 @@ rs.mock("@/core/agents", () => ({
     isPending: mocks.updatePending,
     mutateAsync: mocks.updateAgent,
     reset: rs.fn(),
+  }),
+  useAgentCapabilityCatalog: () => ({
+    data: { tool_groups: ["web"], mcp_servers: ["docs"] },
+    isError: false,
   }),
 }));
 rs.mock("@/core/auth/AuthProvider", () => ({
@@ -43,8 +48,20 @@ rs.mock("@/core/subagents", () => ({
     refetch: rs.fn(),
   }),
 }));
+rs.mock("@/core/skills/hooks", () => ({
+  useSkills: () => ({
+    skills: [
+      { name: "image-generation", enabled: true },
+      { name: "disabled-skill", enabled: false },
+    ],
+    isLoading: false,
+    error: null,
+    refetch: rs.fn(),
+  }),
+}));
 
 import { AgentSettingsDialog } from "@/components/workspace/agents/agent-settings-dialog";
+import { GatewayApiError } from "@/core/api/errors";
 import { I18nProvider } from "@/core/i18n/context";
 
 const agent = {
@@ -58,11 +75,12 @@ const agent = {
   model_settings: null,
   thinking_enabled: null,
   reasoning_effort: null,
+  revision: "a".repeat(64),
 };
 
-function renderDialog() {
+function renderDialog(permissions: string[] = []) {
   document.cookie = "locale=zh-CN; path=/; SameSite=Lax";
-  mocks.userPermissions = [];
+  mocks.userPermissions = permissions;
   return render(
     <I18nProvider initialLocale="zh-CN">
       <AgentSettingsDialog
@@ -92,6 +110,64 @@ afterEach(() => {
 });
 
 describe("AgentSettingsDialog dirty guards", () => {
+  it("sends changed capability fields with the original revision", async () => {
+    mocks.updateAgent.mockResolvedValue({});
+    renderDialog(["agents:read", "agents:write"]);
+    const groups = within(screen.getByRole("group", { name: "工具组" }));
+    const mcp = within(screen.getByRole("group", { name: "MCP 服务" }));
+    fireEvent.click(groups.getByRole("checkbox", { name: "继承部署配置" }));
+    fireEvent.click(groups.getByRole("checkbox", { name: "web" }));
+    fireEvent.click(mcp.getByRole("checkbox", { name: "继承部署配置" }));
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    await waitFor(() =>
+      expect(mocks.updateAgent).toHaveBeenCalledWith({
+        name: agent.name,
+        request: {
+          revision: agent.revision,
+          tool_groups: [],
+          mcp_servers: ["docs"],
+        },
+      }),
+    );
+  });
+
+  it("preserves edits when the server rejects the original revision", async () => {
+    mocks.updateAgent.mockRejectedValue(
+      new GatewayApiError(409, "agent_revision_conflict"),
+    );
+    renderDialog(["agents:read", "agents:write"]);
+    editDisplayName("尚未保存的名称");
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect((screen.getByLabelText("显示名称") as HTMLInputElement).value).toBe(
+      "尚未保存的名称",
+    );
+    expect(mocks.onOpenChange).not.toHaveBeenCalled();
+  });
+
+  it("saves an explicit skill allowlist and lets the user disable all skills", async () => {
+    mocks.updateAgent.mockResolvedValue({});
+    renderDialog(["skills:read"]);
+
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "使用所有已启用的技能" }),
+    );
+    const skill = screen.getByRole("checkbox", { name: "image-generation" });
+    expect(
+      screen.queryByRole("checkbox", { name: "disabled-skill" }),
+    ).toBeNull();
+    expect((skill as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(skill);
+    fireEvent.click(screen.getByRole("button", { name: "保存" }));
+
+    await waitFor(() =>
+      expect(mocks.updateAgent).toHaveBeenCalledWith({
+        name: "researcher",
+        request: expect.objectContaining({ skills: [] }),
+      }),
+    );
+  });
+
   it("disables save until the settings draft actually changes", () => {
     renderDialog();
 

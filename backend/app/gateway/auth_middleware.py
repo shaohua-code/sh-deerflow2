@@ -113,6 +113,7 @@ class AuthMiddleware(BaseHTTPMiddleware):
         access_token = request.cookies.get("access_token")
         authorization = request.headers.get("authorization")
         pat_scopes: frozenset[str] = frozenset()
+        agent_token = False
 
         # Non-public path: require session cookie
         if internal_user is not None:
@@ -128,22 +129,34 @@ class AuthMiddleware(BaseHTTPMiddleware):
             # Auth-disabled mode is an operator override of all authentication,
             # so it stays ahead of the Bearer check (a stray Authorization
             # header from a proxy must not 401 an E2E sandbox).
-            from app.gateway.auth.pat import authenticate_pat, is_pat_allowed_route
+            from app.gateway.auth.pat import (
+                AGENT_TOKEN_PREFIX,
+                authenticate_pat,
+                extract_bearer_token,
+                is_agent_invoke_route,
+                is_pat_allowed_route,
+                resolve_agent_token_identity,
+            )
 
+            agent_token = (extract_bearer_token(authorization) or "").startswith(AGENT_TOKEN_PREFIX)
             try:
-                user, pat_scopes = await authenticate_pat(request.app, authorization)
+                user, pat_scopes = await authenticate_pat(request.app, authorization, **({"agent_token": True} if agent_token else {}))
             except HTTPException as exc:
                 return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
             # Default-deny route boundary (#5041 review P1-1): scopes only
             # constrain @require_permission routes, so any route outside the
             # explicit PAT policy is closed to PAT callers outright — an
             # all-scopes token must not reach undecorated mutation routes.
-            if not is_pat_allowed_route(request.method, get_request_route_path(request)):
+            path = get_request_route_path(request)
+            allowed = is_agent_invoke_route(request.method, path) if agent_token else is_pat_allowed_route(request.method, path)
+            if not allowed:
                 return JSONResponse(
                     status_code=403,
                     content={"detail": "PAT credentials are not permitted on this route"},
                 )
             auth_source = AUTH_SOURCE_PAT
+            if agent_token:
+                request.state.agent_token_identity = resolve_agent_token_identity(pat_scopes)
         elif access_token:
             # Strict JWT validation: reject junk/expired tokens with 401
             # right here instead of silently passing through. This closes
@@ -194,7 +207,8 @@ class AuthMiddleware(BaseHTTPMiddleware):
             # scopes intersect the resolved route permissions, never widen
             # them, and role changes / authorization policy stay authoritative
             # because they were resolved fresh from the owning user above.
-            permissions = [permission for permission in permissions if permission in pat_scopes]
+            scopes = {"runs:create"} if agent_token else pat_scopes
+            permissions = [permission for permission in permissions if permission in scopes]
         request.state.auth = AuthContext(user=user, permissions=permissions)
         token = set_current_user(user)
         try:

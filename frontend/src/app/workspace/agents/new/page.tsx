@@ -42,12 +42,15 @@ import { ArtifactsProvider } from "@/components/workspace/artifacts";
 import { MessageList } from "@/components/workspace/messages";
 import { ThreadContext } from "@/components/workspace/messages/context";
 import type { Agent } from "@/core/agents";
+import { useCreateAgent } from "@/core/agents";
 import {
   AgentNameCheckError,
   AgentsApiDisabledError,
   checkAgentName,
   getAgent,
 } from "@/core/agents/api";
+import { agentDetailPath } from "@/core/agents/routes";
+import { GatewayApiError } from "@/core/api/errors";
 import { useAuth } from "@/core/auth/AuthProvider";
 import { getMissingPermissions, PERMISSIONS } from "@/core/auth/permissions";
 import { useI18n } from "@/core/i18n/hooks";
@@ -66,6 +69,9 @@ type Step = "name" | "chat";
 type SetupAgentStatus = "idle" | "requested" | "reading" | "lookup_failed";
 
 const NAME_RE = /^[A-Za-z0-9-]+$/;
+const INVISIBLE_NAME_RE = /^[\p{C}\p{M}\p{Z}]+$/u;
+const NAME_CONTROLS_RE =
+  /[\u00ad\u061c\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]|\p{Cc}/u;
 const SAVE_HINT_STORAGE_KEY = "deerflow.agent-create.save-hint-seen";
 const AGENT_READ_RETRY_DELAYS_MS = [200, 500, 1_000, 2_000];
 
@@ -93,26 +99,34 @@ export default function NewAgentPage() {
   const { t } = useI18n();
   const router = useRouter();
   const { user } = useAuth();
-  // 新建流程会查重、创建一次 Agent run，再由 setup_agent 持久化定义。
+  const { mutateAsync: createAgent } = useCreateAgent();
+  const canGuide =
+    getMissingPermissions(user, [PERMISSIONS.RUNS_CREATE]).length === 0;
+  const [step, setStep] = useState<Step>("name");
+  // 直接创建只写定义。对话向导另需 runs:create。
   const missingPermission =
     getMissingPermissions(user, [
       PERMISSIONS.AGENTS_READ,
       PERMISSIONS.AGENTS_WRITE,
-      PERMISSIONS.RUNS_CREATE,
-    ])[0] ?? null;
+    ])[0] ?? (step === "chat" && !canGuide ? PERMISSIONS.RUNS_CREATE : null);
   // 保存本次渲染的权限结果，查名异步返回时用它阻止撤权后的旧回调继续启动 Agent。
   // 渲染期写 ref 会被编译器按"渲染期访问 ref"拦截，改为 commit 后同步。
   const missingPermissionRef = useRef(missingPermission);
+  const canGuideRef = useRef(canGuide);
   useEffect(() => {
     missingPermissionRef.current = missingPermission;
-  }, [missingPermission]);
+    canGuideRef.current = canGuide;
+  }, [missingPermission, canGuide]);
   const nameCheckAbortControllerRef = useRef<AbortController | null>(null);
+  const directDraft = useRef<{ label: string; id: string } | null>(null);
 
-  const [step, setStep] = useState<Step>("name");
   const [nameInput, setNameInput] = useState("");
   const [nameError, setNameError] = useState("");
   const [isCheckingName, setIsCheckingName] = useState(false);
   const [agentName, setAgentName] = useState("");
+  const [bootstrapDisplayName, setBootstrapDisplayName] = useState<
+    string | undefined
+  >();
   const [agent, setAgent] = useState<Agent | null>(null);
   const [showSaveHint, setShowSaveHint] = useState(false);
   const [setupAgentStatus, setSetupAgentStatus] =
@@ -238,102 +252,148 @@ export default function NewAgentPage() {
     safeLocalStorage.setItem(SAVE_HINT_STORAGE_KEY, "1");
   }, [step]);
 
-  const handleConfirmName = useCallback(async () => {
-    if (missingPermission) {
-      setNameError(t.agents.permissionRequired(missingPermission));
-      return;
-    }
-    if (isCheckingName) return;
-    const trimmed = nameInput.trim();
-    if (!trimmed) return;
-    if (!NAME_RE.test(trimmed)) {
-      setNameError(t.agents.nameStepInvalidError);
-      return;
-    }
+  const handleConfirmName = useCallback(
+    async (guided = false) => {
+      if (missingPermission) {
+        setNameError(t.agents.permissionRequired(missingPermission));
+        return;
+      }
+      if (
+        isCheckingName ||
+        nameCheckAbortControllerRef.current ||
+        (guided && !canGuide)
+      )
+        return;
+      const trimmed = nameInput.trim();
+      if (!trimmed) return;
+      if (
+        [...trimmed].length > 100 ||
+        NAME_CONTROLS_RE.test(nameInput) ||
+        INVISIBLE_NAME_RE.test(trimmed)
+      ) {
+        setNameError(t.agents.nameStepInvalidError);
+        return;
+      }
+      const displayName = NAME_RE.test(trimmed) ? undefined : trimmed;
+      const draft =
+        directDraft.current?.label === trimmed
+          ? directDraft.current
+          : { label: trimmed, id: uuid() };
+      if (!guided) directDraft.current = draft;
+      const candidate = displayName ? "agent-" + draft.id : trimmed;
 
-    setNameError("");
-    const controller = new AbortController();
-    nameCheckAbortControllerRef.current?.abort();
-    nameCheckAbortControllerRef.current = controller;
-    setIsCheckingName(true);
-    let normalizedName = trimmed.toLowerCase();
-    try {
-      const result = await checkAgentName(trimmed, {
-        signal: controller.signal,
-      });
-      // Gateway 是最终授权边界；这次复核避免已知撤权后的客户端继续发起新运行。
+      setNameError("");
+      const controller = new AbortController();
+      nameCheckAbortControllerRef.current = controller;
+      setIsCheckingName(true);
+      let normalizedName: string;
+      try {
+        if (!guided) {
+          const created = await createAgent({
+            name: candidate,
+            display_name: displayName,
+            creation_id: draft.id,
+          });
+          if (!controller.signal.aborted && !missingPermissionRef.current) {
+            setNameInput("");
+            router.replace(agentDetailPath(created.name));
+          }
+          return;
+        }
+        const result = await checkAgentName(candidate, {
+          signal: controller.signal,
+        });
+        // Gateway 是最终授权边界；这次复核避免已知撤权后的客户端继续发起新运行。
+        if (
+          controller.signal.aborted ||
+          missingPermissionRef.current ||
+          !canGuideRef.current
+        )
+          return;
+        if (!result.available) {
+          setNameError(t.agents.nameStepAlreadyExistsError);
+          return;
+        }
+        // 后续运行上下文、保存后读取和路由必须使用 Gateway 返回的同一规范标识。
+        if (!NAME_RE.test(result.name)) {
+          setNameError(t.agents.nameStepCheckError);
+          return;
+        }
+        normalizedName = result.name;
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        if (err instanceof AgentsApiDisabledError) {
+          setNameError(t.agents.nameStepApiDisabledError);
+        } else if (err instanceof GatewayApiError && err.status === 409) {
+          setNameError(t.agents.nameStepAlreadyExistsError);
+        } else if (
+          err instanceof AgentNameCheckError &&
+          err.reason === "backend_unreachable"
+        ) {
+          setNameError(t.agents.nameStepNetworkError);
+        } else if (
+          err instanceof AgentNameCheckError &&
+          err.reason === "request_failed"
+        ) {
+          // Gateway detail 可能包含内部异常或未本地化文本，界面只展示安全的本地化提示。
+          setNameError(t.agents.nameStepCheckError);
+        } else {
+          setNameError(
+            guided ? t.agents.nameStepCheckError : t.agents.createFailed,
+          );
+        }
+        return;
+      } finally {
+        if (nameCheckAbortControllerRef.current === controller) {
+          nameCheckAbortControllerRef.current = null;
+          setIsCheckingName(false);
+        }
+      }
+
       if (controller.signal.aborted || missingPermissionRef.current) return;
-      if (!result.available) {
-        setNameError(t.agents.nameStepAlreadyExistsError);
-        return;
-      }
-      // 后续运行上下文、保存后读取和路由必须使用 Gateway 返回的同一规范标识。
-      if (!NAME_RE.test(result.name)) {
-        setNameError(t.agents.nameStepCheckError);
-        return;
-      }
-      normalizedName = result.name;
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      if (err instanceof AgentsApiDisabledError) {
-        setNameError(t.agents.nameStepApiDisabledError);
-      } else if (
-        err instanceof AgentNameCheckError &&
-        err.reason === "backend_unreachable"
-      ) {
-        setNameError(t.agents.nameStepNetworkError);
-      } else if (
-        err instanceof AgentNameCheckError &&
-        err.reason === "request_failed"
-      ) {
-        // Gateway detail 可能包含内部异常或未本地化文本，界面只展示安全的本地化提示。
-        setNameError(t.agents.nameStepCheckError);
-      } else {
-        setNameError(t.agents.nameStepCheckError);
-      }
-      return;
-    } finally {
-      if (nameCheckAbortControllerRef.current === controller) {
-        nameCheckAbortControllerRef.current = null;
-      }
-      setIsCheckingName(false);
-    }
 
-    if (controller.signal.aborted || missingPermissionRef.current) return;
-
-    setNameInput(normalizedName);
-    setAgentName(normalizedName);
-    setStep("chat");
-    try {
-      await sendMessage(
-        threadId,
-        {
-          text: t.agents.nameStepBootstrapMessage.replace(
-            "{name}",
-            normalizedName,
-          ),
-          files: [],
-        },
-        { agent_name: normalizedName },
-      );
-    } catch {
-      // 不把 Gateway/模型的原始异常写进界面；保留名称并让用户重新校验后重试。
-      // 新会话避免对可能已被服务端接收的旧初始化请求重复提交。
-      setAgentName("");
-      setThreadId(uuid());
-      setStep("name");
-      setNameError(t.agents.nameStepBootstrapError);
-    }
-  }, [
-    isCheckingName,
-    nameInput,
-    sendMessage,
-    // 依赖整个 t.agents 命名空间：react-hooks v7 对细粒度属性链要求对象
-    // 级依赖，且对象引用仅随语言切换变化，粗依赖更稳定。
-    t.agents,
-    threadId,
-    missingPermission,
-  ]);
+      setAgentName(normalizedName);
+      setBootstrapDisplayName(displayName);
+      setStep("chat");
+      try {
+        await sendMessage(
+          threadId,
+          {
+            text: t.agents.nameStepBootstrapMessage.replace(
+              "{name}",
+              () => displayName ?? normalizedName,
+            ),
+            files: [],
+          },
+          {
+            agent_name: normalizedName,
+            bootstrap_display_name: displayName,
+            bootstrap_create_only: true,
+          },
+        );
+      } catch {
+        // 不把 Gateway/模型的原始异常写进界面；保留名称并让用户重新校验后重试。
+        // 新会话避免对可能已被服务端接收的旧初始化请求重复提交。
+        setAgentName("");
+        setThreadId(uuid());
+        setStep("name");
+        setNameError(t.agents.nameStepBootstrapError);
+      }
+    },
+    [
+      canGuide,
+      createAgent,
+      isCheckingName,
+      nameInput,
+      sendMessage,
+      // 依赖整个 t.agents 命名空间：react-hooks v7 对细粒度属性链要求对象
+      // 级依赖，且对象引用仅随语言切换变化，粗依赖更稳定。
+      t.agents,
+      threadId,
+      missingPermission,
+      router,
+    ],
+  );
 
   const handleNameKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" && !isIMEComposing(e)) {
@@ -349,10 +409,21 @@ export default function NewAgentPage() {
       await sendMessage(
         threadId,
         { text: trimmed, files: [] },
-        { agent_name: agentName },
+        {
+          agent_name: agentName,
+          bootstrap_display_name: bootstrapDisplayName,
+          bootstrap_create_only: true,
+        },
       );
     },
-    [agentName, missingPermission, sendMessage, thread.isLoading, threadId],
+    [
+      agentName,
+      bootstrapDisplayName,
+      missingPermission,
+      sendMessage,
+      thread.isLoading,
+      threadId,
+    ],
   );
 
   const handleSubmitHumanInput = useCallback(
@@ -368,7 +439,11 @@ export default function NewAgentPage() {
           text: buildHumanInputResponseText(request, response),
           files: [],
         },
-        { agent_name: agentName },
+        {
+          agent_name: agentName,
+          bootstrap_display_name: bootstrapDisplayName,
+          bootstrap_create_only: true,
+        },
         {
           additionalKwargs: {
             hide_from_ui: true,
@@ -381,7 +456,7 @@ export default function NewAgentPage() {
       );
       return sent;
     },
-    [agentName, missingPermission, sendMessage, threadId],
+    [agentName, bootstrapDisplayName, missingPermission, sendMessage, threadId],
   );
 
   const handleSaveAgent = useCallback(async () => {
@@ -401,7 +476,11 @@ export default function NewAgentPage() {
       await sendMessage(
         threadId,
         { text: t.agents.saveCommandMessage, files: [] },
-        { agent_name: agentName },
+        {
+          agent_name: agentName,
+          bootstrap_display_name: bootstrapDisplayName,
+          bootstrap_create_only: true,
+        },
         { additionalKwargs: { hide_from_ui: true } },
       );
     } catch {
@@ -412,6 +491,7 @@ export default function NewAgentPage() {
   }, [
     agent,
     agentName,
+    bootstrapDisplayName,
     sendMessage,
     setupAgentStatus,
     missingPermission,
@@ -520,8 +600,22 @@ export default function NewAgentPage() {
                     Boolean(missingPermission)
                   }
                 >
-                  {t.agents.nameStepContinue}
+                  {t.agents.createDirect}
                 </Button>
+                {canGuide && (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => void handleConfirmName(true)}
+                    disabled={
+                      !nameInput.trim() ||
+                      isCheckingName ||
+                      Boolean(missingPermission)
+                    }
+                  >
+                    {t.agents.createGuided}
+                  </Button>
+                )}
               </div>
             </div>
           </main>
@@ -589,12 +683,10 @@ export default function NewAgentPage() {
                       <div className="flex gap-2">
                         <Button
                           onClick={() =>
-                            router.push(
-                              `/workspace/agents/${agentName}/chats/new`,
-                            )
+                            router.push(agentDetailPath(agent.name))
                           }
                         >
-                          {t.agents.startChatting}
+                          {t.agents.details}
                         </Button>
                         <Button
                           variant="outline"

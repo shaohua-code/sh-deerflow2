@@ -18,8 +18,10 @@ import logging
 import shutil
 import tempfile
 from collections.abc import Hashable
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
+from uuid import uuid4
 
 import yaml
 
@@ -30,10 +32,16 @@ from deerflow.config.agents_config import (
     resolve_agent_dir,
     validate_agent_name,
 )
+from deerflow.config.extensions_config import extensions_config_file_lock
 from deerflow.persistence.agents.base import (
+    AGENT_CREATE_FINGERPRINT,
+    FILE_AGENT_GENERATION,
+    AgentDefinition,
     AgentDeleteOutcome,
     AgentExistsError,
+    AgentRevisionConflict,
     AgentStore,
+    agent_definition,
     parse_agent_config,
 )
 from deerflow.runtime.user_context import DEFAULT_USER_ID
@@ -44,6 +52,31 @@ logger = logging.getLogger(__name__)
 class FileAgentStore(AgentStore):
     def get(self, name: str, *, user_id: str | None = None) -> AgentConfig:
         name = validate_agent_name(name)
+        return parse_agent_config(self._read_document(name, user_id), name)
+
+    @staticmethod
+    def _lock(name: str, user_id: str):
+        # Store locks beside agent directories so delete cannot remove a held lock.
+        return extensions_config_file_lock(_ac.get_paths().user_agent_dir(user_id, name))
+
+    def read_definition(self, name: str, *, user_id: str | None = None) -> AgentDefinition:
+        name = validate_agent_name(name)
+        effective_user = user_id or _ac.get_effective_user_id()
+        with self._lock(name, effective_user):
+            return self._read_definition(name, effective_user)
+
+    def _read_definition(self, name: str, user_id: str) -> AgentDefinition:
+        document = self._read_document(name, user_id)
+        soul_path = resolve_agent_dir(name, user_id=user_id) / SOUL_FILENAME
+        try:
+            soul = soul_path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            soul = None
+        definition = agent_definition(name, document, soul)
+        return replace(definition, soul=(soul or "").strip() or None)
+
+    @staticmethod
+    def _read_document(name: str, user_id: str | None) -> dict:
         agent_dir = resolve_agent_dir(name, user_id=user_id)
         config_file = agent_dir / "config.yaml"
         if not agent_dir.exists():
@@ -55,7 +88,7 @@ class FileAgentStore(AgentStore):
                 data: dict[str, Any] = yaml.safe_load(f) or {}
         except yaml.YAMLError as e:
             raise ValueError(f"Failed to parse agent config {config_file}: {e}") from e
-        return parse_agent_config(data, name)
+        return data
 
     def exists(self, name: str, *, user_id: str | None = None) -> bool:
         name = validate_agent_name(name)
@@ -145,21 +178,25 @@ class FileAgentStore(AgentStore):
 
     def create(self, name: str, config: dict, soul: str, *, user_id: str | None = None) -> None:
         name = validate_agent_name(name)
-        paths = _ac.get_paths()
         effective_user = user_id or _ac.get_effective_user_id()
-        agent_dir = paths.user_agent_dir(effective_user, name)
+        with self._lock(name, effective_user):
+            self._create(name, {**config, FILE_AGENT_GENERATION: uuid4().hex}, soul, user_id=effective_user)
+
+    def _create(self, name: str, config: dict, soul: str, *, user_id: str) -> None:
+        paths = _ac.get_paths()
+        agent_dir = paths.user_agent_dir(user_id, name)
         # Refuse if a per-user directory OR a legacy shared directory already
         # owns the name — the agents router's 409 semantics (a legacy agent must
         # not be shadowed; a per-user dir may be memory-only but still blocks).
         if agent_dir.exists() or paths.agent_dir(name).exists():
-            raise AgentExistsError(f"Agent '{name}' already exists for user '{effective_user}'")
+            raise AgentExistsError(f"Agent '{name}' already exists for user '{user_id}'")
         try:
             agent_dir.mkdir(parents=True, exist_ok=False)
         except FileExistsError as e:
             # A concurrent create passed the existence check above and reached
             # mkdir first. Surface the router's 409 (via AgentExistsError) rather
             # than a generic 500 — mirrors SqlAgentStore's IntegrityError path.
-            raise AgentExistsError(f"Agent '{name}' already exists for user '{effective_user}'") from e
+            raise AgentExistsError(f"Agent '{name}' already exists for user '{user_id}'") from e
         try:
             self._write(agent_dir, config, soul)
         except Exception:
@@ -168,10 +205,31 @@ class FileAgentStore(AgentStore):
             shutil.rmtree(agent_dir, ignore_errors=True)
             raise
 
-    def update(self, name: str, config: dict | None, soul: str | None, *, user_id: str | None = None) -> None:
+    def update(self, name: str, config: dict | None, soul: str | None, *, user_id: str | None = None, expected_revision: str | None = None) -> None:
         name = validate_agent_name(name)
         effective_user = user_id or _ac.get_effective_user_id()
-        agent_dir = _ac.get_paths().user_agent_dir(effective_user, name)
+        with self._lock(name, effective_user):
+            if expected_revision is not None:
+                try:
+                    current = self._read_definition(name, effective_user)
+                except FileNotFoundError:
+                    raise AgentRevisionConflict from None
+                if current.revision != expected_revision:
+                    raise AgentRevisionConflict
+            if config is not None:
+                # Preserve the creation marker on replacements from older
+                # writers, while allowing an operator to repair invalid YAML.
+                try:
+                    document = self._read_document(name, effective_user)
+                except (FileNotFoundError, ValueError):
+                    document = {}
+                if isinstance(document, dict):
+                    metadata = {key: document[key] for key in (AGENT_CREATE_FINGERPRINT, FILE_AGENT_GENERATION) if key in document}
+                    config = {**config, **metadata}
+            self._update(name, config, soul, user_id=effective_user)
+
+    def _update(self, name: str, config: dict | None, soul: str | None, *, user_id: str) -> None:
+        agent_dir = _ac.get_paths().user_agent_dir(user_id, name)
         pre_existing = agent_dir.exists()
         agent_dir.mkdir(parents=True, exist_ok=True)
         try:
@@ -185,9 +243,13 @@ class FileAgentStore(AgentStore):
 
     def delete(self, name: str, *, user_id: str | None = None) -> AgentDeleteOutcome:
         name = validate_agent_name(name)
-        paths = _ac.get_paths()
         effective_user = user_id or _ac.get_effective_user_id()
-        agent_dir = paths.user_agent_dir(effective_user, name)
+        with self._lock(name, effective_user):
+            return self._delete(name, user_id=effective_user)
+
+    def _delete(self, name: str, *, user_id: str) -> AgentDeleteOutcome:
+        paths = _ac.get_paths()
+        agent_dir = paths.user_agent_dir(user_id, name)
         if not agent_dir.exists():
             # A legacy shared-layout agent is intentionally left in place (the
             # write path never targets it); report it distinctly.

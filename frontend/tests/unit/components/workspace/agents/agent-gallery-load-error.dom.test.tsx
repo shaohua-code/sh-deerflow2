@@ -19,6 +19,7 @@ rs.mock("@/core/agents", () => ({
   useAgents,
   useDeleteAgent: () => ({ mutateAsync: rs.fn(), isPending: false }),
   useUpdateAgent: () => ({ mutateAsync: rs.fn(), isPending: false }),
+  useAgentCapabilityCatalog: () => ({ data: undefined, isError: false }),
 }));
 rs.mock("@/core/auth/AuthProvider", () => ({ useAuth }));
 

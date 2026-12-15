@@ -596,6 +596,35 @@ def disabled_agent_client(tmp_path):
 
 
 class TestAgentsAPI:
+    def test_creation_retry_and_revision_from_gallery(self, agent_client):
+        request = {
+            "name": "REVIEWER",
+            "display_name": "审查助手",
+            "creation_id": "7bb0cd3f-c292-485e-97b7-940ccda8b561",
+            "tool_groups": [],
+            "mcp_servers": ["documents"],
+        }
+        created = agent_client.post("/api/agents", json=request)
+        assert created.status_code == 201, created.text
+        snapshot = agent_client.get("/api/agents").json()["agents"][0]
+        assert snapshot["revision"] == created.json()["revision"]
+        assert snapshot["tool_groups"] == []
+
+        edited = agent_client.put("/api/agents/reviewer", json={"revision": snapshot["revision"], "soul": "请用中文回答"})
+        assert edited.status_code == 200, edited.text
+        assert edited.json()["mcp_servers"] == ["documents"]
+        assert edited.json()["revision"] != snapshot["revision"]
+
+        retry = agent_client.post("/api/agents", json={**request, "name": "reviewer"})
+        assert retry.status_code == 201, retry.text
+        assert retry.json() == edited.json()
+        conflict = agent_client.post("/api/agents", json={**request, "display_name": "其他助手"})
+        assert conflict.status_code == 409
+        stale = agent_client.put("/api/agents/reviewer", json={"revision": snapshot["revision"], "mcp_servers": []})
+        assert stale.status_code == 409
+        assert stale.json()["detail"] == "agent_revision_conflict"
+        assert agent_client.get("/api/agents/reviewer").json() == edited.json()
+
     @pytest.mark.parametrize("display_name", ["x" * 150, 123, "\u200b" * 3])
     def test_invalid_stored_display_name_falls_back_in_api(self, agent_client, display_name):
         from deerflow.persistence.agents.file import FileAgentStore

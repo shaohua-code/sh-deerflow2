@@ -1439,8 +1439,10 @@ cache reuse. Durable `batch_task` items still require self-contained prompts.
 For a manual, synthetic comparison of complete handoffs and snapshots, see the
 [context snapshot evaluation](backend/scripts/benchmark/context_snapshot/README.md).
 
-Custom Agents support an optional Unicode display name, including Chinese and
-emoji. Open an agent's **Agent settings → Display name** to set it (up to 100
+Custom Agents accept Chinese and other Unicode names during creation. The
+creation page generates a stable identifier for labels with spaces or characters
+outside the identifier grammar. The setup conversation can write the profile in
+the user's preferred language. Open **Agent settings → Display name** to edit it (up to 100
 Unicode code points), or leave it blank to show the existing identifier. Control
 characters and bidirectional formatting controls are rejected; ordinary multilingual
 text and emoji are supported. Invisible-only names and invisible formatting
@@ -1452,6 +1454,17 @@ chat header, and welcome page use this label; URLs and API calls continue to use
 the stable English `name`. API callers can pass `display_name` to agent creation
 or update requests; an omitted update preserves it and `null` clears it. The
 same optional field is supported in the agent's `config.yaml`.
+
+Use **Agent settings → Skills** to inherit all enabled skills or choose a
+subset. Clearing every skill from an explicit selection disables skills for
+that agent. Reading the skill catalog requires `skills:read`.
+Choose **Create agent** to save a definition and open its details page. The
+optional chat guide collects requirements through a conversation. From the
+details page you can edit instructions, select tool groups, Skills, and MCP
+servers, or manage application tokens and copy cURL or PowerShell examples.
+Concurrent edits are protected by the saved revision. Database-backed agents
+support optional external access through a token bound to one agent and a
+synchronous text API. See [the Gateway API guide](backend/docs/API.md#invoke-a-custom-agent-from-another-application).
 
 自建智能体页面会区分 Gateway 功能探测失败与服务器明确关闭功能：探测失败时，侧栏和工作台首页仍提供通往重试页的入口，但不会读取未知状态下的智能体目录；明确关闭时按 `config.yaml` 的 `agents_api.enabled` 配置排查。详情见[快速启动排障](docs/快速启动.md)。
 
