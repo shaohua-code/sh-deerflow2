@@ -35,3 +35,6 @@ config.yaml
 # pytest --basetemp workaround dirs (sandbox tmp_path permission)
 .pytest_tmp/
 .pytest_tmp_run/
+# pytest creates a randomly named basetemp here when the system temp dir is
+# unwritable (sandboxed runs); never commit its scratch databases.
+.pytest-*/
