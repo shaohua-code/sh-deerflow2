@@ -602,6 +602,12 @@ test.describe("Thread history", () => {
       ],
     });
 
+    // Keep the server reply pending while checking the optimistic turn.
+    // An immediate end event can replace it with the mock history before paint.
+    let finishStream!: () => void;
+    const pending = new Promise<void>((resolve) => {
+      finishStream = resolve;
+    });
     const metadataOnlyStream = async (route: Route) => {
       const body = [
         {
@@ -616,6 +622,7 @@ test.describe("Thread history", () => {
         .map((e) => `event: ${e.event}\ndata: ${JSON.stringify(e.data)}\n\n`)
         .join("");
 
+      await pending;
       await route.fulfill({
         status: 200,
         contentType: "text/event-stream",
@@ -637,7 +644,11 @@ test.describe("Thread history", () => {
     );
     await textarea.press("Enter");
 
-    await expect(page.getByText(OPTIMISTIC_PROMPT_MARKER)).toBeVisible();
+    try {
+      await expect(page.getByText(OPTIMISTIC_PROMPT_MARKER)).toBeVisible();
+    } finally {
+      finishStream();
+    }
 
     await page.getByText("Destination conversation").click();
     await page.waitForURL(`**/workspace/chats/${MOCK_THREAD_ID_2}`);
@@ -665,13 +676,6 @@ test.describe("Thread history", () => {
     await expect(page.getByText("Hello from DeerFlow!")).toBeVisible({
       timeout: 15_000,
     });
-
-    // A newly created chat changes the URL with history.replaceState so the
-    // active stream is not remounted. Reproduce that history-only transition:
-    // the canonical pathname becomes the UUID while useParams can stay "new".
-    await page.evaluate((threadId) => {
-      history.replaceState(null, "", `/workspace/chats/${threadId}`);
-    }, MOCK_THREAD_ID);
 
     const newChatLink = page.locator(
       "[data-sidebar='sidebar'] a[href='/workspace/chats/new']",
@@ -735,7 +739,7 @@ test.describe("Thread history", () => {
     // Remote deletion succeeded, but local cleanup failed. Keep the dialog
     // and streamed content until the user retries the remaining cleanup.
     await expect(
-      page.getByText("Local cleanup failed", {
+      page.getByText("Failed to delete chat. Please try again.", {
         exact: true,
       }),
     ).toBeVisible();

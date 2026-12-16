@@ -46,13 +46,8 @@ import {
 import { workspaceRecentThreadListParams } from "@/core/threads/workspace-thread-list";
 import { fetchProductFiles, type ProductFileEntry } from "@/product/api";
 
-import { BrandMark } from "./brand-mark";
 import { getProductCopy } from "./copy";
-import {
-  useProductBootstrap,
-  useProductBrandName,
-  useIamButton,
-} from "./hooks";
+import { useProductBootstrap, useIamButton } from "./hooks";
 import { IAM_BUTTON_CODES } from "./iam-resources";
 
 const RECENT_FILE_LIMIT = 5;
@@ -97,7 +92,6 @@ function isOwnerDashboardFileQuery(
 export function WorkspaceHome() {
   const { locale, t } = useI18n();
   const copy = getProductCopy(locale);
-  const brandName = useProductBrandName(locale);
   const { user } = useAuth();
   const userId = user?.id ?? null;
   // POST /threads/search 只要求 threads:read；权限字段缺失时继续请求，不能把未知当成拒绝。
@@ -195,12 +189,12 @@ export function WorkspaceHome() {
   // 按实际启用的入口数选择列数，避免四张卡片时出现孤零零的第二行，或三张卡片被压成窄列。
   const actionGridClassName =
     actionCardCount === 4
-      ? "mt-8 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
+      ? "mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
       : actionCardCount === 3
-        ? "mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+        ? "mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
         : actionCardCount === 2
-          ? "mt-8 grid gap-3 sm:grid-cols-2"
-          : "mt-8 grid gap-3";
+          ? "mt-5 grid gap-3 sm:grid-cols-2"
+          : "mt-5 grid gap-3";
   const showDashboardInsights = showRecentThreads || showAgentInsights;
   // 与侧栏共用第一页，避免总览再发一次相同的未归档搜索。
   const recentThreadsQuery = useInfiniteThreads(
@@ -304,25 +298,23 @@ export function WorkspaceHome() {
     <WorkspaceContainer className="bg-background">
       <WorkspaceHeader />
       <WorkspaceBody className="overflow-y-auto">
-        <div className="mx-auto w-full max-w-6xl px-5 pt-8 pb-12 sm:px-8 sm:pt-11 lg:px-12">
-          <section className="border-primary/10 from-primary/[0.09] via-card relative isolate overflow-hidden rounded-[1.75rem] border bg-gradient-to-br to-emerald-500/[0.06] px-6 py-8 sm:px-9 sm:py-10 lg:px-11 lg:py-12">
-            <div className="border-primary/10 pointer-events-none absolute -top-24 -right-10 -z-10 size-80 rounded-full border" />
-            <div className="border-primary/10 pointer-events-none absolute -top-16 -right-2 -z-10 size-64 rounded-full border" />
-            <div className="max-w-3xl">
-              <div className="border-primary/15 bg-background/70 text-primary mb-5 inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-medium shadow-sm">
-                <BrandMark className="size-5 rounded-md" />
-                {copy.dashboardEyebrow}
-              </div>
-              <h1 className="max-w-3xl text-3xl leading-tight font-semibold tracking-[-0.04em] text-balance sm:text-4xl lg:text-[3.25rem]">
+        <div className="mx-auto w-full max-w-6xl px-5 pt-5 pb-12 sm:px-8 sm:pt-7 lg:px-12">
+          <section className="relative isolate overflow-hidden rounded-2xl bg-[#152655] px-6 py-6 text-white sm:px-8 sm:py-7">
+            <div
+              aria-hidden="true"
+              className="flow-lines pointer-events-none absolute inset-y-0 right-0 -z-10 w-3/5 opacity-20 sm:opacity-90"
+            />
+            <div className="sm:max-w-[62%]">
+              <h1 className="text-2xl leading-tight font-semibold tracking-tight text-balance sm:text-3xl">
                 {copy.dashboardTitle}
               </h1>
-              <p className="text-muted-foreground mt-4 max-w-2xl text-sm leading-6 sm:text-base sm:leading-7">
+              <p className="mt-2 max-w-md text-sm leading-6 text-blue-100">
                 {copy.dashboardDescription}
               </p>
               {showStartChat && (
                 <Link
                   href="/workspace/chats/new"
-                  className="bg-primary text-primary-foreground shadow-primary/15 hover:shadow-primary/20 mt-7 inline-flex h-11 items-center gap-2 rounded-xl px-4 text-sm font-semibold shadow-md transition hover:-translate-y-0.5 hover:shadow-lg"
+                  className="mt-5 inline-flex min-h-10 items-center gap-2 rounded-lg bg-white px-4 py-2 text-sm font-semibold text-[#1b3072] transition-colors hover:bg-indigo-50 focus-visible:outline-white"
                 >
                   <MessageSquarePlus className="size-4" />
                   {copy.startChat}
@@ -382,25 +374,20 @@ export function WorkspaceHome() {
           <div
             className={
               showTwoPanels
-                ? "mt-11 grid gap-8 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]"
-                : "mt-11 space-y-10"
+                ? "mt-7 grid gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]"
+                : "mt-7 space-y-8"
             }
           >
             {showRecentThreads && (
               <section aria-labelledby="recent-work-title">
-                <div className="mb-4 flex items-end justify-between gap-3">
-                  <div>
-                    <h2
-                      id="recent-work-title"
-                      className="text-muted-foreground flex items-center gap-2 text-xs font-semibold tracking-[0.15em] uppercase"
-                    >
-                      <Clock3 className="size-3.5" />
-                      {copy.recentWork}
-                    </h2>
-                    <p className="text-muted-foreground mt-1.5 text-sm">
-                      {brandName}
-                    </p>
-                  </div>
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h2
+                    id="recent-work-title"
+                    className="flex items-center gap-2 text-base font-semibold"
+                  >
+                    <Clock3 className="size-3.5" />
+                    {copy.recentWork}
+                  </h2>
                   <Link
                     href="/workspace/chats"
                     className="text-muted-foreground hover:bg-muted hover:text-foreground inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors"
@@ -441,7 +428,7 @@ export function WorkspaceHome() {
                         <li key={thread.thread_id}>
                           <Link
                             href={pathOfThread(thread)}
-                            className="group hover:bg-muted/55 flex items-center gap-4 px-4 py-4 transition-colors sm:px-5"
+                            className="group hover:bg-muted/55 flex items-center gap-4 px-4 py-3 transition-colors sm:px-5"
                           >
                             <span className="bg-primary/8 text-primary group-hover:bg-primary/12 grid size-10 shrink-0 place-items-center rounded-xl transition-colors">
                               <MessageSquarePlus className="size-4" />
@@ -496,11 +483,11 @@ export function WorkspaceHome() {
 
             {showRecentFiles && (
               <section aria-labelledby="recent-files-title">
-                <div className="mb-4 flex items-end justify-between gap-3">
+                <div className="mb-3 flex items-center justify-between gap-3">
                   <div>
                     <h2
                       id="recent-files-title"
-                      className="text-muted-foreground flex items-center gap-2 text-xs font-semibold tracking-[0.15em] uppercase"
+                      className="flex items-center gap-2 text-base font-semibold"
                     >
                       <Files className="size-3.5" />
                       {copy.recentFilesTitle}
@@ -613,11 +600,11 @@ export function WorkspaceHome() {
             <div className="mt-8 grid gap-6 lg:grid-cols-2">
               {showRecentThreads && (
                 <section aria-labelledby="active-tasks-title">
-                  <div className="mb-4 flex items-end justify-between gap-3">
+                  <div className="mb-3 flex items-center justify-between gap-3">
                     <div>
                       <h2
                         id="active-tasks-title"
-                        className="text-muted-foreground flex items-center gap-2 text-xs font-semibold tracking-[0.15em] uppercase"
+                        className="flex items-center gap-2 text-base font-semibold"
                       >
                         <Activity className="size-3.5" />
                         {copy.activeTasksTitle}
@@ -672,7 +659,7 @@ export function WorkspaceHome() {
                             <Link
                               href={pathOfThread(thread)}
                               aria-label={`${copy.activeTask}: ${titleOfThread(thread)}`}
-                              className="group hover:bg-muted/55 flex items-center gap-4 px-4 py-4 transition-colors sm:px-5"
+                              className="group hover:bg-muted/55 flex items-center gap-4 px-4 py-3 transition-colors sm:px-5"
                             >
                               <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-500/10 text-emerald-700 dark:text-emerald-300">
                                 <span className="relative flex size-2.5">
@@ -729,11 +716,11 @@ export function WorkspaceHome() {
 
               {showAgentInsights && (
                 <section aria-labelledby="frequent-agents-title">
-                  <div className="mb-4 flex items-end justify-between gap-3">
+                  <div className="mb-3 flex items-center justify-between gap-3">
                     <div>
                       <h2
                         id="frequent-agents-title"
-                        className="text-muted-foreground flex items-center gap-2 text-xs font-semibold tracking-[0.15em] uppercase"
+                        className="flex items-center gap-2 text-base font-semibold"
                       >
                         <Bot className="size-3.5" />
                         {copy.frequentAgentsTitle}
@@ -876,7 +863,7 @@ function AgentQuickStartRow({
     <li>
       <Link
         href={href}
-        className="group hover:bg-muted/55 flex items-center gap-4 px-4 py-4 transition-colors sm:px-5"
+        className="group hover:bg-muted/55 flex items-center gap-4 px-4 py-3 transition-colors sm:px-5"
       >
         <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-violet-500/10 text-violet-700 dark:text-violet-300">
           <Bot className="size-4" />
@@ -973,20 +960,22 @@ function ActionCard({
   return (
     <Link
       href={href}
-      className="group border-border/70 bg-card hover:border-primary/20 hover:shadow-primary/5 rounded-2xl border p-4 transition duration-200 hover:-translate-y-0.5 hover:shadow-lg sm:p-5"
+      className="group border-border bg-card hover:border-primary/50 flex min-w-0 items-start gap-3 rounded-xl border p-4 transition-colors"
     >
-      <div className="flex items-center justify-between">
-        <span
-          className={`grid size-9 place-items-center rounded-xl ${toneClass}`}
-        >
-          {icon}
-        </span>
-        <ArrowRight className="text-muted-foreground/60 group-hover:text-primary size-4 transition duration-200 group-hover:translate-x-0.5" />
+      <span
+        className={`grid size-9 shrink-0 place-items-center rounded-lg ${toneClass}`}
+      >
+        {icon}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center justify-between gap-2 text-sm font-semibold">
+          {title}
+          <ArrowRight className="text-muted-foreground group-hover:text-primary size-4 shrink-0" />
+        </div>
+        <p className="text-muted-foreground mt-1 text-xs leading-5">
+          {description}
+        </p>
       </div>
-      <div className="mt-4 text-sm font-semibold">{title}</div>
-      <p className="text-muted-foreground mt-1.5 text-xs leading-5">
-        {description}
-      </p>
     </Link>
   );
 }

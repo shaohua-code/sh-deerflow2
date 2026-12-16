@@ -17,10 +17,15 @@ rs.mock("@/core/auth/AuthProvider", () => ({
   useAuth: () => ({ user: mocks.user.current }),
 }));
 
+rs.mock("@/core/features/api", () => ({
+  fetchFeatures: async () => ({
+    agents_api: { enabled: await mocks.fetchEnabled() },
+  }),
+}));
+
 rs.mock("@/core/agents/api", () => ({
   createAgent: rs.fn(),
   deleteAgent: mocks.deleteAgent,
-  fetchAgentsApiEnabled: mocks.fetchEnabled,
   getAgent: mocks.getAgent,
   listAgents: mocks.listAgents,
   updateAgent: rs.fn(),

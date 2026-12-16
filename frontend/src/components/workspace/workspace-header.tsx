@@ -34,7 +34,7 @@ export function WorkspaceHeader({ className }: { className?: string }) {
     <>
       <div
         className={cn(
-          "group/workspace-header flex h-12 flex-col justify-center",
+          "group/workspace-header flex h-14 flex-col justify-center",
           className,
         )}
       >
@@ -61,10 +61,10 @@ export function WorkspaceHeader({ className }: { className?: string }) {
                   ? "/"
                   : "/workspace"
               }
-              className="ml-1 inline-flex items-center gap-2.5 rounded-lg px-1.5 py-1 transition-opacity hover:opacity-80"
+              className="ml-1 inline-flex min-w-0 items-center gap-2.5 rounded-lg px-1.5 py-1 transition-opacity hover:opacity-80"
             >
               <BrandMark className="size-7 rounded-[9px]" />
-              <span className="text-foreground text-sm font-semibold tracking-tight">
+              <span className="text-foreground min-w-0 truncate text-base font-semibold tracking-tight">
                 {brandName}
               </span>
             </Link>
@@ -80,7 +80,7 @@ export function WorkspaceHeader({ className }: { className?: string }) {
               asChild
             >
               <Link
-                className="text-muted-foreground"
+                className="bg-sidebar-primary text-sidebar-primary-foreground hover:bg-sidebar-primary/90 hover:text-sidebar-primary-foreground data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground h-10 rounded-xl px-3 font-medium"
                 href="/workspace/chats/new"
               >
                 <MessageSquarePlus size={16} />

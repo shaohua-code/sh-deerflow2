@@ -58,18 +58,16 @@ test.describe("Sidebar navigation", () => {
     // The button itself has pointer-events suppressed; force the hover so the
     // event reaches the wrapping tooltip-trigger span that surfaces the tooltip.
     await agentsButton.hover({ force: true });
-    await expect(page.getByText("Feature not enabled").first()).toBeVisible({
-      timeout: 5_000,
-    });
+    const reason =
+      "The Gateway has not exposed the custom-agent management API. Ask an administrator to check agents_api.enabled.";
+    await expect(page.getByRole("tooltip")).toHaveText(reason);
 
     // Keyboard/screen-reader users get the reason too: the disabled entry
     // stays in the tab order (focusable) and is wired to a visually-hidden
     // description rather than relying on the hover-only tooltip.
     const describedById = await agentsButton.getAttribute("aria-describedby");
     expect(describedById).toBeTruthy();
-    await expect(page.locator(`#${describedById}`)).toHaveText(
-      "Feature not enabled",
-    );
+    await expect(page.locator(`#${describedById}`)).toHaveText(reason);
     await agentsButton.focus();
     await expect(agentsButton).toBeFocused();
   });

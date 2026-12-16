@@ -1,7 +1,13 @@
 "use client";
 
 import { useParams, usePathname, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { SHOWCASE_ROUTE_PREFIX } from "@/core/threads/static-demo";
 import { uuid } from "@/core/utils/uuid";
@@ -36,6 +42,16 @@ export function useThreadChat() {
   // history.replaceState 后会落后一拍，不能用来决定是否还在 /new。
   const actualPathname =
     typeof window === "undefined" ? pathname : window.location.pathname;
+  // Next may commit its history entry after rendering the destination. Recheck
+  // the address after commit so the existing chat cannot stay mounted on /new.
+  const [, setCommittedPathname] = useState(actualPathname);
+  useLayoutEffect(() => {
+    const committedPathname = window.location.pathname;
+    if (committedPathname !== actualPathname) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect -- Reconcile the browser URL before painting the destination chat.
+      setCommittedPathname(committedPathname);
+    }
+  }, [actualPathname, pathname]);
   const isNewPath = actualPathname.endsWith("/new");
   // new-chat 身份从 ref 改为 state：其读取均发生在渲染期（useState 初始化
   // 与返回值），state 天然渲染可见，满足编译器"渲染期不读写 ref"约束，

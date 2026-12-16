@@ -126,6 +126,11 @@ test("keeps artifact trigger after stream values omit artifacts", async ({
     return streamWithoutArtifacts(route);
   });
 
+  await page.route(
+    `**/api/threads/${THREAD_ID}/artifacts${ARTIFACT_PATH}`,
+    (route) =>
+      route.fulfill({ contentType: "text/markdown", body: "# Report" }),
+  );
   await page.goto(`/workspace/chats/${THREAD_ID}`);
 
   const artifactTrigger = page.getByRole("button", { name: /artifacts/i });

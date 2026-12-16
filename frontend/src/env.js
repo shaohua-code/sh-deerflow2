@@ -1,6 +1,10 @@
 import { createEnv } from "@t3-oss/env-nextjs";
 import { z } from "zod";
 
+const docsRepositoryBase =
+  process.env.FLOW_DESK_DOCS_REPOSITORY_BASE?.trim() ||
+  "https://github.com/shaohua-code/sh-deerflow2/tree/main/frontend";
+
 export const env = createEnv({
   /**
    * Specify your server-side environment variables schema here. This way you can ensure the app
@@ -8,12 +12,7 @@ export const env = createEnv({
    */
   server: {
     GITHUB_OAUTH_TOKEN: z.string().optional(),
-    FLOW_DESK_DOCS_REPOSITORY_BASE: z
-      .string()
-      .url()
-      .default(
-        "https://github.com/shaohua-code/sh-deerflow2/tree/main/frontend",
-      ),
+    FLOW_DESK_DOCS_REPOSITORY_BASE: z.string().url(),
     NODE_ENV: z
       .enum(["development", "test", "production"])
       .default("development"),
@@ -42,7 +41,7 @@ export const env = createEnv({
     NEXT_PUBLIC_STATIC_WEBSITE_ONLY:
       process.env.NEXT_PUBLIC_STATIC_WEBSITE_ONLY,
     GITHUB_OAUTH_TOKEN: process.env.GITHUB_OAUTH_TOKEN,
-    FLOW_DESK_DOCS_REPOSITORY_BASE: process.env.FLOW_DESK_DOCS_REPOSITORY_BASE,
+    FLOW_DESK_DOCS_REPOSITORY_BASE: docsRepositoryBase,
   },
   /**
    * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation. This is especially

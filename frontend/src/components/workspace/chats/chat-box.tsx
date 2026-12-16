@@ -160,8 +160,9 @@ const ChatBox: React.FC<{
         ? "artifacts"
         : null;
   const rightPanelOpen = activeRightPanel !== null;
-  const [renderedRightPanel, setRenderedRightPanel] =
-    useState<RightPanelKind | null>(activeRightPanel);
+  const [closingRightPanel, setClosingRightPanel] =
+    useState<RightPanelKind | null>(null);
+  const renderedRightPanel = activeRightPanel ?? closingRightPanel;
 
   const resizableIdBase = useMemo(() => {
     return pathname.replace(/[^a-zA-Z0-9_-]+/g, "-").replace(/^-+|-+$/g, "");
@@ -258,15 +259,13 @@ const ChatBox: React.FC<{
     };
   }, [rightPanelOpen, sidePanelRef]);
 
-  // 切换右侧面板时立即渲染新面板（渲染期对比前值），退出动画的延迟清理
-  // 仍由下方 effect 在异步回调里完成，避免 effect 内同步 setState。
+  // 仅在退出动画期间保留关闭的内容。打开的面板直接取自当前状态，
+  // 因此退出计时器与打开操作重叠时也不会清除新面板。
   const [prevActiveRightPanel, setPrevActiveRightPanel] =
     useState(activeRightPanel);
   if (prevActiveRightPanel !== activeRightPanel) {
     setPrevActiveRightPanel(activeRightPanel);
-    if (activeRightPanel) {
-      setRenderedRightPanel(activeRightPanel);
-    }
+    setClosingRightPanel(activeRightPanel ? null : prevActiveRightPanel);
   }
   useEffect(() => {
     if (activeRightPanel) {
@@ -274,7 +273,7 @@ const ChatBox: React.FC<{
     }
 
     const timeout = window.setTimeout(() => {
-      setRenderedRightPanel(null);
+      setClosingRightPanel(null);
     }, RIGHT_PANEL_ANIMATION_MS);
 
     return () => {

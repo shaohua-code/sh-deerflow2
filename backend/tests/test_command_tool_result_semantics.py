@@ -355,7 +355,7 @@ def test_setup_agent_empty_soul_receipt_is_error():
     message = result.update["messages"][0]
 
     assert "soul content is empty" in message.content
-    assert message.status == "success"
+    assert message.status == "error"
     assert _meta(message)["status"] == "error"
     assert message.additional_kwargs[TOOL_RECEIPT_KEY]["status"] == "error"
 

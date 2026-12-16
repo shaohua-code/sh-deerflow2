@@ -9,8 +9,9 @@ import {
   requiresAuthenticatedViewer,
   type ArtifactViewerTarget,
 } from "@/core/artifacts/viewer";
+import { AuthProvider } from "@/core/auth/AuthProvider";
 import { getServerSideUser } from "@/core/auth/server";
-import { assertNever, buildLoginUrl } from "@/core/auth/types";
+import { assertNever, buildLoginUrl, type User } from "@/core/auth/types";
 import { DEFAULT_LOCALE } from "@/core/i18n/locale";
 import { getI18n } from "@/core/i18n/server";
 
@@ -37,14 +38,16 @@ export async function generateMetadata({
  * `next`, or the user lands on the default workspace with no way back to the
  * document they opened.
  */
-async function requireViewerAccess(target: ArtifactViewerTarget | null) {
+async function requireViewerAccess(
+  target: ArtifactViewerTarget | null,
+): Promise<User | null> {
   if (target && !requiresAuthenticatedViewer(target)) {
-    return;
+    return null;
   }
   const result = await getServerSideUser();
   switch (result.tag) {
     case "authenticated":
-      return;
+      return result.user;
     case "unauthenticated":
       redirect(
         buildLoginUrl(
@@ -60,7 +63,7 @@ async function requireViewerAccess(target: ArtifactViewerTarget | null) {
       // Render anyway: the viewer surfaces its own load failure with a
       // download link, which beats bouncing a detached window to a page the
       // user did not ask for.
-      return;
+      return null;
     default:
       assertNever(result);
   }
@@ -70,7 +73,7 @@ export default async function ArtifactViewerPage({
   searchParams,
 }: ArtifactViewerPageProps) {
   const target = parseArtifactViewerQuery(await searchParams);
-  await requireViewerAccess(target);
+  const user = await requireViewerAccess(target);
 
   if (!target) {
     const { t } = await getI18n();
@@ -84,10 +87,12 @@ export default async function ArtifactViewerPage({
   }
 
   return (
-    <ArtifactViewer
-      filepath={target.filepath}
-      threadId={target.threadId}
-      isMock={target.isMock}
-    />
+    <AuthProvider initialUser={user}>
+      <ArtifactViewer
+        filepath={target.filepath}
+        threadId={target.threadId}
+        isMock={target.isMock}
+      />
+    </AuthProvider>
   );
 }

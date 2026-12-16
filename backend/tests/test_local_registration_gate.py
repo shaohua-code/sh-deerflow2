@@ -154,18 +154,21 @@ def test_setup_status_reports_registration_state(client, allowed):
 
 
 def test_setup_status_exposes_iam_registration_without_secret(client, monkeypatch):
-    from deerflow.config.app_config import get_app_config
+    from deerflow.config import app_config
 
     app_client = client(allow_registration=False)
-    configured = get_app_config().model_copy(deep=True)
+    configured = app_config.get_app_config().model_copy(deep=True)
     configured.auth.oidc.enabled = True
     provider = configured.auth.oidc.providers.get("iam")
     if provider is None:
         from deerflow.config.auth_config import OIDCProviderConfig
 
         provider = OIDCProviderConfig(
-            display_name="IAM", issuer="https://iam.example.test", client_id="deerflow",
-            client_secret="never-public", password_grant_login=True,
+            display_name="IAM",
+            issuer="https://iam.example.test",
+            client_id="deerflow",
+            client_secret="never-public",
+            password_grant_login=True,
         )
         configured.auth.oidc.providers["iam"] = provider
     else:

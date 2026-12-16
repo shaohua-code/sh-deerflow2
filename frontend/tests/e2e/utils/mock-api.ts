@@ -492,6 +492,41 @@ export function mockLangGraphAPI(page: Page, options?: MockAPIOptions) {
     return updated;
   };
 
+  // Mock the product shell alongside session endpoints so it can load offline.
+  const brand = { name: "Flow Desk", name_zh: "智能工作台" };
+  void page.route("**/api/product/v1/bootstrap", (route) =>
+    route.fulfill({
+      json: {
+        api_version: 1,
+        product: {
+          ...brand,
+          features: {
+            overview: true,
+            chats: true,
+            agents: true,
+            scheduled_tasks: true,
+            capabilities: true,
+            files: false,
+            data_privacy: false,
+            administration: false,
+          },
+        },
+        user: { id: MOCK_AUTH_USER.id, is_admin: true },
+      },
+    }),
+  );
+  void page.route("**/api/product/v1/settings", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: { api_version: 1, settings: [] } })
+      : route.fallback(),
+  );
+  void page.route("**/api/product/v1/public-brand", (route) =>
+    route.fulfill({ json: { api_version: 1, product: brand } }),
+  );
+  void page.route("**/api/threads/*/runs/*/artifacts/archive", (route) =>
+    route.fulfill({ status: 404, json: { detail: "No archived artifacts" } }),
+  );
+
   // Auth — keep workspace tests independent from a real gateway session.
   void page.route("**/api/v1/auth/me", (route) => {
     if (route.request().method() === "GET") {
@@ -873,6 +908,17 @@ export function mockLangGraphAPI(page: Page, options?: MockAPIOptions) {
     return route.fallback();
   });
 
+  // The workspace header reads the repository summary independently of history.
+  void page.route("**/api/threads/*/summary", (route) => {
+    const threadId = decodeURIComponent(
+      new URL(route.request().url()).pathname.split("/").at(-2) ?? "",
+    );
+    const thread = threads.find((item) => item.thread_id === threadId);
+    return thread
+      ? route.fulfill({ json: threadSearchResult(thread) })
+      : route.fulfill({ status: 404, json: { detail: "Thread not found" } });
+  });
+
   // Thread update (PATCH) — metadata update after creation
   void page.route("**/api/langgraph/threads/*", (route) => {
     const threadId = decodeURIComponent(
@@ -1103,13 +1149,12 @@ export function mockLangGraphAPI(page: Page, options?: MockAPIOptions) {
     );
   });
 
-  void page.route(/\/api\/projects\/([^/]+)\/threads$/, (route) => {
+  void page.route(/\/api\/projects\/([^/]+)\/threads(?:\?|$)/, (route) => {
     if (route.request().method() !== "GET") {
       return route.fallback();
     }
-    const projectId = decodeURIComponent(
-      new URL(route.request().url()).pathname.split("/").at(-2) ?? "",
-    );
+    const url = new URL(route.request().url());
+    const projectId = decodeURIComponent(url.pathname.split("/").at(-2) ?? "");
     if (!findProject(projectId)) {
       return route.fulfill(notFound("Project not found"));
     }
@@ -1125,7 +1170,9 @@ export function mockLangGraphAPI(page: Page, options?: MockAPIOptions) {
         created_at: thread.updated_at,
         updated_at: thread.updated_at,
       }));
-    return route.fulfill(json(200, members));
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number(url.searchParams.get("limit") ?? 100);
+    return route.fulfill(json(200, members.slice(offset, offset + limit)));
   });
 
   void page.route(/\/api\/projects\/([^/]+)\/documents(?:\?|$)/, (route) => {
@@ -2096,6 +2143,17 @@ export function mockLangGraphAPI(page: Page, options?: MockAPIOptions) {
     return route.fallback();
   });
 
+  // Opening settings also loads these catalogs. Never fall through to a
+  // developer's signed-out Gateway and redirect the mock session to login.
+  void page.route("**/api/agents/capabilities/catalog", (route) =>
+    route.fulfill({ json: { tool_groups: [], mcp_servers: [] } }),
+  );
+  void page.route("**/api/subagents", (route) =>
+    route.request().method() === "GET"
+      ? route.fulfill({ json: { subagents: [] } })
+      : route.fallback(),
+  );
+
   // Agents list — sidebar & gallery page
   void page.route("**/api/agents", (route) => {
     if (route.request().method() === "GET") {
@@ -2182,6 +2240,9 @@ export function handleRunStream(
   return route.fulfill({
     status: 200,
     contentType: "text/event-stream",
+    headers: {
+      "Content-Location": `/api/threads/${threadId}/runs/${MOCK_RUN_ID}`,
+    },
     body,
   });
 }

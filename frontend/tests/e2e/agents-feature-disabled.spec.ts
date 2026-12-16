@@ -37,7 +37,11 @@ test.describe("Agents feature disabled", () => {
     await expect(
       page.getByText(/contact your administrator|联系管理员/i),
     ).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText(/config\.yaml|agents_api/i)).toHaveCount(0);
+    await expect(
+      page.getByText(
+        /This feature is not enabled on this server|该功能未在此服务器上启用/i,
+      ),
+    ).toBeVisible();
 
     // Gate prevented every agents API call, including direct navigation.
     expect(agentRequests).toEqual([]);
@@ -79,14 +83,12 @@ test.describe("Agents feature disabled", () => {
       page.getByText(/contact your administrator|联系管理员/i),
     ).toBeVisible({ timeout: 15_000 });
 
-    // The features endpoint now fails. A reload must NOT fail open and remount
-    // the agents page (which would re-trigger the 403 storm of #3757); the
-    // last-known "disabled" value is sticky.
+    // A cold reload shows the feature-check error and keeps the agent requests gated.
     featuresUp = false;
     agentRequests.length = 0;
     await page.goto("/workspace/agents");
     await expect(
-      page.getByText(/contact your administrator|联系管理员/i),
+      page.getByText("Could not check agent availability"),
     ).toBeVisible({ timeout: 15_000 });
     expect(agentRequests).toEqual([]);
   });

@@ -55,6 +55,10 @@ with both events sharing a 60-second throttle. Preserve both listeners when
 changing auth recovery; API/Gateway authorization remains authoritative if a
 permission changes between refreshes.
 
+The standalone artifact viewer initializes its own `AuthProvider` from the
+page's access check. Keep the requested artifact in the login return URL and
+allow the public showcase targets to render with a null user.
+
 Rstest runs them as two projects (`rstest.config.ts`). `*.test.ts` / `*.test.tsx` run in a plain **node** environment — that is nearly the whole suite, and it is the default for anything that is pure logic. `*.dom.test.ts` / `*.dom.test.tsx` run in **happy-dom**, for tests that need a document: hooks driven through `renderHook` from `@testing-library/react`, and components. Keep the split — a DOM environment costs roughly 3x the runtime of the node suite, so tests that do not render should not opt into it. A hook whose behavior only exists under real React (effect ordering, cleanup on unmount, re-render on store change) belongs in a `.dom.test.*` file rather than a node test that mocks `react` itself.
 
 E2E tests use Playwright/Chromium, mock APIs through page.route, and cover real interactions. Configuration is playwright.config.ts; Windows server startup gets five minutes. Set PLAYWRIGHT_SKIP_WEB_SERVER=1 only for an existing server. Update tests/e2e-real-backend/auth-disabled-contract.spec.ts and backend/tests/test_auth_me_permissions.py whenever route permissions change.
@@ -178,6 +182,18 @@ When adding features:
 3. Write unit tests under `tests/unit/` (`pnpm test`) and E2E tests under `tests/e2e/` (`pnpm test:e2e`)
 4. Run `pnpm check` before committing
 5. Update this `AGENTS.md` when architecture, commands, or conventions change
+
+Keep the default and custom Agent chat surfaces on the same deferred
+message list. Empty welcome views do not mount it. First send and direct
+history loads render it immediately. Import
+artifact, browser and sidecar contexts and triggers directly so their panel
+implementations stay out of the empty route. Workspace math and Streamdown
+styles load with `core/streamdown/components.tsx`.
+
+Feature selectors share one `["features"]` query within each workspace
+QueryClient. Chat controls reuse a successful response for five seconds.
+The Agent entry rechecks on mount and retains its sticky fallback. This cache
+only controls visibility. Gateway authorization is unchanged.
 
 Route asset budgets are enforced with `pnpm perf:check`. The command measures
 `/login` from a normal production build, then builds in static-demo mode for the

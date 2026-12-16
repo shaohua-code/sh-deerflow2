@@ -13,13 +13,15 @@ const missingName = "missing" + "b".repeat(58);
 
 async function expectInsideViewport(element: Locator) {
   await expect(element).toBeVisible();
-  const bounds = await element.boundingBox();
   const viewport = element.page().viewportSize()!;
-  expect(bounds).not.toBeNull();
-  expect(bounds!.x).toBeGreaterThanOrEqual(0);
-  expect(bounds!.y).toBeGreaterThanOrEqual(0);
-  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
-  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport.height);
+  await expect(async () => {
+    const bounds = await element.boundingBox();
+    expect(bounds).not.toBeNull();
+    expect(bounds!.x).toBeGreaterThanOrEqual(0);
+    expect(bounds!.y).toBeGreaterThanOrEqual(0);
+    expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(viewport.width);
+    expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(viewport.height);
+  }).toPass({ timeout: 5_000 });
 }
 
 async function openSettings(

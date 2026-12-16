@@ -8,8 +8,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import { type PromptInputMessage } from "@/components/ai-elements/prompt-input";
-import { ArtifactTrigger } from "@/components/workspace/artifacts";
-import { BrowserTrigger } from "@/components/workspace/browser-view";
+import { ArtifactTrigger } from "@/components/workspace/artifacts/artifact-trigger";
+import { BrowserTrigger } from "@/components/workspace/browser-view/browser-trigger";
 import { ContextUsageBadge } from "@/components/workspace/context-usage-badge";
 import { ExportTrigger } from "@/components/workspace/export-trigger";
 import { GoalStatus } from "@/components/workspace/goal-status";
@@ -17,15 +17,10 @@ import {
   InputBox,
   type InputBoxSubmitOptions,
 } from "@/components/workspace/input-box";
-import {
-  MessageList,
-  MESSAGE_LIST_DEFAULT_PADDING_BOTTOM,
-} from "@/components/workspace/messages";
 import { ThreadContext } from "@/components/workspace/messages/context";
-import {
-  SidecarProvider,
-  SidecarTrigger,
-} from "@/components/workspace/sidecar";
+import { DeferredMessageList } from "@/components/workspace/messages/deferred-message-list";
+import { SidecarProvider } from "@/components/workspace/sidecar/context";
+import { SidecarTrigger } from "@/components/workspace/sidecar/sidecar-trigger";
 import { ThreadArchiveStatus } from "@/components/workspace/thread-archive-status";
 import { ThreadBackgroundTasks } from "@/components/workspace/thread-background-tasks";
 import { ThreadScheduledTasksLink } from "@/components/workspace/thread-scheduled-tasks-link";
@@ -523,73 +518,77 @@ export default function ChatPage() {
                 </p>
               )}
               <div className="flex min-h-0 flex-1 justify-center">
-                <MessageList
-                  archiveDownloadsEnabled={
-                    isNewThread || isMock || threadMetadata.data != null
-                  }
-                  className={cn("size-full", !isWelcomeMode && "pt-10")}
-                  testId="main-message-list"
-                  threadId={threadId}
-                  thread={thread}
-                  enableConversationOutline
-                  paddingBottom={MESSAGE_LIST_DEFAULT_PADDING_BOTTOM}
-                  hasMoreHistory={hasMoreHistory}
-                  loadMoreHistory={loadMoreHistory}
-                  isHistoryLoading={isHistoryLoading}
-                  tokenUsageInlineMode={tokenUsageInlineMode}
-                  canRegenerate={
-                    canSubmit &&
-                    !isNewThread &&
-                    !isMock &&
-                    env.NEXT_PUBLIC_STATIC_WEBSITE_ONLY !== "true" &&
-                    !isUploading &&
-                    !thread.isLoading
-                  }
-                  onRegenerateMessage={handleRegenerate}
-                  canEdit={
-                    canSubmit &&
-                    !isNewThread &&
-                    !isMock &&
-                    env.NEXT_PUBLIC_STATIC_WEBSITE_ONLY !== "true" &&
-                    !isUploading &&
-                    !thread.isLoading &&
-                    !branchThread.isPending &&
-                    !hasGoal &&
-                    !hasOpenHumanInputCard
-                  }
-                  onEditAndRegenerateMessage={handleEditAndRegenerate}
-                  onSubmitHumanInput={
-                    !canSubmit ||
-                    isMock ||
-                    env.NEXT_PUBLIC_STATIC_WEBSITE_ONLY === "true"
-                      ? undefined
-                      : handleSubmitHumanInput
-                  }
-                  canBranch={
-                    canBranch &&
-                    !isNewThread &&
-                    !isMock &&
-                    env.NEXT_PUBLIC_STATIC_WEBSITE_ONLY !== "true" &&
-                    !isUploading &&
-                    !thread.isLoading &&
-                    !branchThread.isPending
-                  }
-                  onBranchTurn={handleBranchTurn}
-                />
+                {(!isWelcomeMode ||
+                  hasThreadMessages ||
+                  thread.isLoading ||
+                  !!thread.error) && (
+                  <DeferredMessageList
+                    archiveDownloadsEnabled={
+                      isNewThread || isMock || threadMetadata.data != null
+                    }
+                    className={cn("size-full", !isWelcomeMode && "pt-10")}
+                    testId="main-message-list"
+                    threadId={threadId}
+                    thread={thread}
+                    enableConversationOutline
+                    hasMoreHistory={hasMoreHistory}
+                    loadMoreHistory={loadMoreHistory}
+                    isHistoryLoading={isHistoryLoading}
+                    tokenUsageInlineMode={tokenUsageInlineMode}
+                    canRegenerate={
+                      canSubmit &&
+                      !isNewThread &&
+                      !isMock &&
+                      env.NEXT_PUBLIC_STATIC_WEBSITE_ONLY !== "true" &&
+                      !isUploading &&
+                      !thread.isLoading
+                    }
+                    onRegenerateMessage={handleRegenerate}
+                    canEdit={
+                      canSubmit &&
+                      !isNewThread &&
+                      !isMock &&
+                      env.NEXT_PUBLIC_STATIC_WEBSITE_ONLY !== "true" &&
+                      !isUploading &&
+                      !thread.isLoading &&
+                      !branchThread.isPending &&
+                      !hasGoal &&
+                      !hasOpenHumanInputCard
+                    }
+                    onEditAndRegenerateMessage={handleEditAndRegenerate}
+                    onSubmitHumanInput={
+                      !canSubmit ||
+                      isMock ||
+                      env.NEXT_PUBLIC_STATIC_WEBSITE_ONLY === "true"
+                        ? undefined
+                        : handleSubmitHumanInput
+                    }
+                    canBranch={
+                      canBranch &&
+                      !isNewThread &&
+                      !isMock &&
+                      env.NEXT_PUBLIC_STATIC_WEBSITE_ONLY !== "true" &&
+                      !isUploading &&
+                      !thread.isLoading &&
+                      !branchThread.isPending
+                    }
+                    onBranchTurn={handleBranchTurn}
+                  />
+                )}
               </div>
               <div
                 className={cn(
                   "right-0 bottom-0 left-0 z-30 flex justify-center px-3 sm:px-4",
-                  isWelcomeMode ? "absolute" : "relative shrink-0 pb-4",
+                  isWelcomeMode
+                    ? "absolute top-12 overflow-y-auto pt-4 pb-12 sm:pb-[10dvh]"
+                    : "relative shrink-0 pb-4",
                 )}
               >
                 <div
                   className={cn(
                     "relative w-full",
-                    isWelcomeMode &&
-                      "-translate-y-[calc(50vh-48px)] sm:-translate-y-[calc(50vh-96px)]",
                     isWelcomeMode
-                      ? "max-w-(--container-width-sm)"
+                      ? "my-auto max-w-2xl"
                       : "max-w-(--container-width-md)",
                   )}
                 >
@@ -637,10 +636,7 @@ export default function ChatPage() {
                   )}
                   {mountedRef.current ? (
                     <InputBox
-                      className={cn(
-                        "bg-background/5 w-full",
-                        isWelcomeMode && "-translate-y-2 sm:-translate-y-4",
-                      )}
+                      className="w-full"
                       isWelcomeMode={isWelcomeMode}
                       threadId={threadId}
                       draftThreadId={isNewThread ? "new" : threadId}
@@ -680,10 +676,7 @@ export default function ChatPage() {
                   ) : (
                     <div
                       aria-hidden="true"
-                      className={cn(
-                        "bg-background/5 h-32 w-full rounded-2xl",
-                        isWelcomeMode && "-translate-y-2 sm:-translate-y-4",
-                      )}
+                      className="h-32 w-full rounded-2xl"
                     />
                   )}
                   {env.NEXT_PUBLIC_STATIC_WEBSITE_ONLY === "true" && (

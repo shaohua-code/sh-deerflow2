@@ -1,5 +1,8 @@
 "use client";
 
+import "katex/dist/katex.min.css";
+import "streamdown/styles.css";
+
 import type { ComponentType, JSX } from "react";
 import type { Components, ExtraProps } from "streamdown";
 

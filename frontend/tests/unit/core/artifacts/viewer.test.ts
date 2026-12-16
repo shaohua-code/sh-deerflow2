@@ -159,12 +159,16 @@ describe("parseArtifactViewerQuery", () => {
 describe("artifactViewerTitle", () => {
   test("names the window after the artifact file", () => {
     expect(artifactViewerTitle("/mnt/user-data/outputs/report.md")).toBe(
-      "report.md - Flow Desk",
+      "report.md - 智能工作台",
     );
+    expect(
+      artifactViewerTitle("/mnt/user-data/outputs/report.md", "en-US"),
+    ).toBe("report.md - Flow Desk");
   });
 
   test("falls back to the product name without a target", () => {
-    expect(artifactViewerTitle(undefined)).toBe("Flow Desk");
+    expect(artifactViewerTitle(undefined)).toBe("智能工作台");
+    expect(artifactViewerTitle(undefined, "en-US")).toBe("Flow Desk");
   });
 });
 

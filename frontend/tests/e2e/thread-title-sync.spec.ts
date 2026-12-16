@@ -91,15 +91,7 @@ test("a stale metadata response cannot restore the old title after rename", asyn
   let delayMetadataResponses = false;
   let metadataRequestCount = 0;
 
-  await page.route("**/api/langgraph/threads/*", async (route) => {
-    const url = new URL(route.request().url());
-    if (
-      route.request().method() !== "GET" ||
-      url.pathname !== `/api/langgraph/threads/${THREAD_ID}`
-    ) {
-      return route.fallback();
-    }
-
+  await page.route(`**/api/threads/${THREAD_ID}/summary`, async (route) => {
     if (!delayMetadataResponses) {
       return route.fallback();
     }

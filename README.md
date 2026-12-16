@@ -2,9 +2,13 @@
 
 **IAM 注册接入（REG-20261208-01）：** Flow Desk 使用 IAM 密码直登时，登录页注册链接来自 Gateway `/api/v1/auth/setup-status`，由当前环境的 IAM issuer 与公开 client ID 生成，跳转至 IAM `/register?client_id=...`。Gateway 不下发 client secret；IAM 判定注册策略、邮箱验证和默认角色。DeerFlow 本地注册保持关闭。生产临时 IP 入口使用 HTTPS `:8080` 与自签证书；发布和验收状态见 IAM 仓库 CHANGELOG 与[部署说明](product/deploy/README.md)。
 
+Flow Desk 的首页、登录页和工作台采用统一的蓝色与薄荷绿配色。工作总览把最近对话和文件放在快捷入口下方。新对话先显示输入框，首次发送时加载消息渲染组件，已有对话直接加载历史。工作台支持浅色、深色和系统主题，公开首页固定使用深色。
+
 For the current Flow Desk implementation, verification gaps, and ordered next steps, read [改造进度与后续计划 (progress and model handoff)](docs/改造进度与后续计划.md). Update it after each related work turn; older implementation logs retain their original verification scope.
 
 Flow Desk 腾讯云实例的自动部署流程和门禁见 [产品部署说明](product/deploy/README.md#腾讯云自动部署)。
+
+在 GitHub Actions 中，部署的 `gate` 任务会报告阻止发布的同提交检查。若两个镜像任务均显示跳过，该次运行在生产更新前已停止。
 
 **2026-10-14 Central IAM B04 update:** The second ordered 104-file slice now reports **2,368 passed, 2 failed, 86 skipped** before a follow-up notification-budget race fix. The notification lifecycle/extension manager/API pin targeted selection passed **126** with **40** uv-dependent skips; Ruff check/format passed. One remaining known environment mismatch is installed `deerflow-extension-api` metadata **0.2.16** vs source/lock **0.2.18**. The full suite and post-fix slice remain unverified; the user-reported IAM readiness page says the database is pending migration, and no migration was run.
 

@@ -178,6 +178,7 @@ async function expectSidecarModelPinnedToSubmit(page: Page) {
           const text = button.textContent?.trim();
           return {
             label: text ? text : (button.getAttribute("aria-label") ?? ""),
+            type: button.type,
             left: Math.round(box.left),
             right: Math.round(box.right),
           };
@@ -186,7 +187,7 @@ async function expectSidecarModelPinnedToSubmit(page: Page) {
       const model = buttons.find(
         (button) => button.label === "DeepSeek V4 Pro",
       );
-      const submit = buttons.find((button) => button.label === "Submit");
+      const submit = buttons.find((button) => button.type === "submit");
 
       return {
         formLeft: Math.round(formBox.left),

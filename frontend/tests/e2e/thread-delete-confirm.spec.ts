@@ -92,7 +92,12 @@ test("confirmation waits for deletion, prevents dismissal, and permits retry aft
   await expect(dialog).toBeVisible();
   expect(attempts).toBe(1);
   releaseDelete();
-  await expect.soft(page.getByText(/Permission denied/)).toBeVisible();
+  await expect
+    .soft(page.getByText("Failed to delete chat. Please try again."))
+    .toBeVisible();
+  await expect(
+    page.getByText("Permission denied", { exact: true }),
+  ).toHaveCount(0);
   await expect(dialog).toBeVisible();
   await expect(
     dialog.getByRole("button", { name: "Cancel", exact: true }),
@@ -167,7 +172,9 @@ for (const active of [true, false]) {
     await expect(dialog).toBeVisible();
     releaseCleanup();
     await expect(
-      page.getByText("Cleanup failed", { exact: true }),
+      page.getByText("Failed to delete chat. Please try again.", {
+        exact: true,
+      }),
     ).toBeVisible();
     // onSettled refetches the list, which no longer contains this thread.
     await expect(

@@ -47,7 +47,7 @@ export function WorkspaceNavChatList() {
   };
 
   return (
-    <SidebarGroup className="pt-1">
+    <SidebarGroup className="pt-2">
       <SidebarMenu>
         {items.map((item) => {
           const Icon = item.icon;
@@ -84,7 +84,11 @@ export function WorkspaceNavChatList() {
                 </>
               ) : (
                 <SidebarMenuButton isActive={item.isActive} asChild>
-                  <Link className="text-muted-foreground" href={item.href}>
+                  <Link
+                    className="text-sidebar-foreground/85 data-[active=true]:text-sidebar-accent-foreground h-9 rounded-lg px-3"
+                    aria-current={item.isActive ? "page" : undefined}
+                    href={item.href}
+                  >
                     <Icon />
                     <span>{label}</span>
                   </Link>

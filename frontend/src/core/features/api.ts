@@ -49,7 +49,13 @@ export async function fetchMcpTasksEnabled(): Promise<boolean> {
 }
 
 export async function fetchSubagentBatchesCapability(): Promise<SubagentBatchesCapability> {
-  const feature = (await fetchFeatures()).subagent_batches;
+  return selectSubagentBatches(await fetchFeatures());
+}
+
+export function selectSubagentBatches(
+  features: FeaturesResponse,
+): SubagentBatchesCapability {
+  const feature = features.subagent_batches;
   const legacyEnabled = feature?.enabled ?? false;
   return {
     repositoryAvailable: feature?.repository_available ?? legacyEnabled,
@@ -59,7 +65,12 @@ export async function fetchSubagentBatchesCapability(): Promise<SubagentBatchesC
 }
 
 export async function fetchConversationReferencesCapability(): Promise<ConversationReferencesCapability> {
-  const features = await fetchFeatures();
+  return selectConversationReferences(await fetchFeatures());
+}
+
+export function selectConversationReferences(
+  features: FeaturesResponse,
+): ConversationReferencesCapability {
   const capability = features.conversation_references;
   const maxReferences = capability?.max_references;
   return {

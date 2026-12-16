@@ -57,6 +57,7 @@ export default function SkillExportDialog({
       const result = await loadSkillExportManifest(name, controller.signal);
       if (controller.signal.aborted || active.current !== controller) return;
       setManifest(result);
+      setError(null);
       setPhase("ready");
     } catch (error) {
       if (controller.signal.aborted || active.current !== controller) return;

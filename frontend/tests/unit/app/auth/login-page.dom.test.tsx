@@ -65,11 +65,14 @@ describe("LoginPage localized empty-field guidance", () => {
     mocks.fetchSetupStatus.mockResolvedValue({
       needs_setup: false,
       registration_enabled: false,
-      iam_registration_url: "https://iam.example.test/register?client_id=deerflow",
+      iam_registration_url:
+        "https://iam.example.test/register?client_id=deerflow",
     });
     renderLogin("zh-CN");
 
-    const signup = await screen.findByRole("link", { name: "还没有账号？立即注册" });
+    const signup = await screen.findByRole("link", {
+      name: "还没有账号？立即注册",
+    });
     expect(signup.getAttribute("href")).toBe(
       "https://iam.example.test/register?client_id=deerflow",
     );

@@ -671,14 +671,17 @@ def _iam_registration_url() -> str | None:
     if provider is None or not provider.password_grant_login:
         return None
     parsed = urllib.parse.urlsplit(provider.issuer)
-    if (parsed.scheme not in {"http", "https"} or not parsed.hostname
-            or parsed.username or parsed.password or parsed.query or parsed.fragment
-            or (parsed.scheme == "http" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"})):
+    if parsed.scheme not in {"http", "https"} or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment or (parsed.scheme == "http" and parsed.hostname not in {"localhost", "127.0.0.1", "::1"}):
         return None
-    return urllib.parse.urlunsplit((
-        parsed.scheme, parsed.netloc, "/register",
-        urllib.parse.urlencode({"client_id": provider.client_id}), "",
-    ))
+    return urllib.parse.urlunsplit(
+        (
+            parsed.scheme,
+            parsed.netloc,
+            "/register",
+            urllib.parse.urlencode({"client_id": provider.client_id}),
+            "",
+        )
+    )
 
 
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
@@ -1283,8 +1286,7 @@ async def setup_status(request: Request):
 
             async def _compute_setup_status() -> dict:
                 admin_count = await get_local_provider().count_admin_users()
-                return {"needs_setup": admin_count == 0, "registration_enabled": _local_registration_enabled(),
-                        "iam_registration_url": _iam_registration_url()}
+                return {"needs_setup": admin_count == 0, "registration_enabled": _local_registration_enabled(), "iam_registration_url": _iam_registration_url()}
 
             task = asyncio.create_task(_compute_setup_status())
             _SETUP_STATUS_INFLIGHT[client_ip] = task

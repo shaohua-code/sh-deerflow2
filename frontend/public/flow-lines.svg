@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400" fill="none">
+  <defs>
+    <linearGradient id="ink" gradientUnits="userSpaceOnUse" x1="0" x2="800">
+      <stop stop-color="#6177ff" stop-opacity="0"/>
+      <stop offset=".31" stop-color="#7685ff"/>
+      <stop offset=".7" stop-color="#71e7d0"/>
+      <stop offset="1" stop-color="#b4baff"/>
+    </linearGradient>
+    <g id="strand" stroke="url(#ink)" stroke-width="1.4">
+      <path d="M0 226C215 225 196 31 397 154S645 328 848 24"/>
+      <path d="M0 235C222 218 201 53 397 156S660 316 848 35"/>
+      <path d="M0 244C229 211 206 75 397 158S675 304 848 46"/>
+      <path d="M0 253C236 204 211 97 397 160S690 292 848 57"/>
+      <path d="M0 262C243 197 216 119 397 162S705 280 848 68"/>
+      <path d="M0 271C250 190 221 141 397 164S720 268 848 79"/>
+    </g>
+  </defs>
+  <use href="#strand" opacity=".38" transform="translate(0 -42)"/>
+  <use href="#strand" opacity=".8"/>
+  <use href="#strand" opacity=".5" transform="translate(0 42)"/>
+  <use href="#strand" opacity=".2" transform="translate(0 84)"/>
+  <path d="M0 350C304 371 470 25 801 87" stroke="url(#ink)" stroke-dasharray="3 7"/>
+  <g fill="#8ff4d4" stroke="#122448" stroke-width="3">
+    <circle cx="397" cy="154" r="6"/>
+    <circle cx="397" cy="248" r="5"/>
+    <circle cx="695" cy="202" r="7"/>
+  </g>
+</svg>

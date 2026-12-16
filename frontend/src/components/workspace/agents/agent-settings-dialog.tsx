@@ -502,7 +502,7 @@ export function AgentSettingsDialog({
         }}
       >
         <DialogContent
-          className="max-h-[calc(100dvh-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden"
+          className="inset-0 m-auto h-fit max-h-[calc(100dvh-2rem)] translate-none grid-rows-[auto_minmax(0,1fr)_auto] overflow-clip"
           showCloseButton={!updateAgent.isPending}
           onEscapeKeyDown={(event) => {
             if (updateAgent.isPending) event.preventDefault();
@@ -516,13 +516,12 @@ export function AgentSettingsDialog({
             <DialogDescription>
               {t.agents.settingsDescription}
             </DialogDescription>
+            {!canEdit && (
+              <p className="text-destructive text-sm" role="alert">
+                {t.agents.permissionRequired(PERMISSIONS.AGENTS_WRITE)}
+              </p>
+            )}
           </DialogHeader>
-
-          {!canEdit ? (
-            <p className="text-destructive text-sm" role="alert">
-              {t.agents.permissionRequired(PERMISSIONS.AGENTS_WRITE)}
-            </p>
-          ) : null}
 
           <div className="min-h-0 min-w-0 space-y-4 overflow-y-auto overscroll-contain px-1 py-1">
             {saveConflict && (

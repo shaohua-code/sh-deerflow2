@@ -61,7 +61,8 @@ def test_get_agent_soul_forwards_explicit_user_id(monkeypatch) -> None:
 def test_apply_prompt_template_forwards_user_id_to_agent_soul(monkeypatch) -> None:
     captured = {}
 
-    def fake_get_agent_soul(agent_name, *, user_id=None):
+    def fake_get_agent_soul(agent_name, *, user_id=None, soul_override=None):
+        assert soul_override is None
         captured["agent_name"] = agent_name
         captured["user_id"] = user_id
         return ""

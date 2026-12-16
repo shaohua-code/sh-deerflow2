@@ -322,17 +322,19 @@ export default function LoginPage() {
             >
               {t.login.noAccountSignUp}
             </a>
-          ) : regularSignupAllowed && (
-            <button
-              type="button"
-              onClick={() => {
-                setIsLogin(!isLogin);
-                setError("");
-              }}
-              className="text-blue-500 hover:underline"
-            >
-              {isLogin ? t.login.noAccountSignUp : t.login.haveAccountSignIn}
-            </button>
+          ) : (
+            regularSignupAllowed && (
+              <button
+                type="button"
+                onClick={() => {
+                  setIsLogin(!isLogin);
+                  setError("");
+                }}
+                className="text-blue-500 hover:underline"
+              >
+                {isLogin ? t.login.noAccountSignUp : t.login.haveAccountSignIn}
+              </button>
+            )
           )}
         </div>
 

@@ -3,11 +3,11 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { useAuth } from "@/core/auth/AuthProvider";
 import { getPermissionState, PERMISSIONS } from "@/core/auth/permissions";
+import { useGatewayFeature } from "@/core/features/hooks";
 
 import {
   createAgent,
   deleteAgent,
-  fetchAgentsApiEnabled,
   getAgent,
   getAgentCapabilityCatalog,
   listAgents,
@@ -48,15 +48,10 @@ function isOwnerAgentDetailQuery(
 }
 
 export function useAgentsApiEnabled() {
-  const { data, isPending, isError, isFetching, refetch } = useQuery({
-    queryKey: ["features", "agents_api"],
-    queryFn: () => fetchAgentsApiEnabled(),
-    // Re-check on every mount so flipping config.yaml + revisiting the
-    // agents section auto-enables the feature without a rebuild.
-    staleTime: 0,
-    refetchOnMount: true,
-    retry: false,
-  });
+  const { data, isPending, isError, isFetching, refetch } = useGatewayFeature(
+    (features) => features.agents_api.enabled,
+    0,
+  );
 
   // 服务端快照固定为 undefined，避免 SSR 与 hydration 首屏读取 localStorage
   // 产生不一致；水合完成后 useSyncExternalStore 再读取浏览器中的 sticky 值。

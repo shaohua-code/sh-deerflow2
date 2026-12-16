@@ -1,6 +1,3 @@
-import "katex/dist/katex.min.css";
-import "streamdown/styles.css";
-
 import { redirect } from "next/navigation";
 
 import { GatewayOfflineFallback } from "@/components/workspace/gateway-offline-fallback";

@@ -164,7 +164,8 @@ import {
   ModelPickerContent,
   ModelPickerTrigger,
 } from "./model-picker-content";
-import { ReferenceAttachmentSummary, useMaybeSidecar } from "./sidecar";
+import { useMaybeSidecar } from "./sidecar/context";
+import { ReferenceAttachmentSummary } from "./sidecar/reference-attachments";
 import { SlashSkillChip } from "./slash-skill-chip";
 import { Tooltip } from "./tooltip";
 
@@ -2449,6 +2450,7 @@ export function InputBox({
         isWelcomeMode ? "gap-4" : "gap-2",
       )}
     >
+      {extraHeader}
       {showFollowups && (
         <div className="flex items-center justify-center pb-1">
           <div className="flex items-center gap-2">
@@ -2529,7 +2531,7 @@ export function InputBox({
       )}
       <PromptInput
         className={cn(
-          "bg-background/85 relative z-10 rounded-2xl backdrop-blur-sm transition-all duration-300 ease-out *:data-[slot='input-group']:rounded-2xl",
+          "bg-card *:data-[slot='input-group']:bg-card relative z-10 rounded-2xl shadow-[0_4px_18px_rgb(20_38_87/0.07)] transition-shadow *:data-[slot='input-group']:rounded-2xl",
           polishingInput &&
             "shadow-primary/10 ring-primary/25 shadow-lg ring-1",
           className,
@@ -2546,13 +2548,6 @@ export function InputBox({
             aria-hidden="true"
             className="border-primary/30 bg-primary/5 pointer-events-auto absolute inset-0 z-20 animate-pulse cursor-wait rounded-2xl border opacity-80"
           />
-        )}
-        {extraHeader && (
-          <div className="absolute top-0 right-0 left-0 z-10">
-            <div className="absolute right-0 bottom-0 left-0 flex items-center justify-center">
-              {extraHeader}
-            </div>
-          </div>
         )}
         <PromptInputHeader className="flex-wrap px-3 pt-3 pb-0 empty:hidden">
           <PromptInputAttachments className="contents p-0">
@@ -3141,7 +3136,7 @@ export function InputBox({
 
       <p
         className={cn(
-          "text-muted-foreground/67 z-10 px-4 text-center text-xs leading-4",
+          "text-muted-foreground z-10 px-4 text-center text-xs leading-4",
           !isWelcomeMode && "absolute top-full right-0 left-0",
         )}
       >
